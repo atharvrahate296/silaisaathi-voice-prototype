@@ -8,11 +8,12 @@ const DEVANAGARI_DIGITS: Record<string, string> = {
 };
 export function normalizeDevanagariDigits(text: string): string {
   return text.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] ?? d)
-    .replace(/(?:^|(?<=[\s,]))(दीड हजार|अडीच हजार|दोन हजार|तीन हजार|पाचशे|पाचशे रुपये|एक हजार|पंधराशे|दोनशे|तीनशे|चारशे|सहाशे|सातशे|आठशे|नऊशे)(?=[\s,।.]|$)/gu,
+    .replace(/(?:^|(?<=[\s,]))(दीड हज़?ार|अडीच हज़?ार|दोन हज़?ार|तीन हज़?ार|पाचशे|पाचशे रुपये|एक हज़?ार|पंधराशे|दोनशे|तीनशे|चारशे|सहाशे|सातशे|आठशे|नऊशे)(?=[\s,।.]|$)/gu,
       value => {
         const prefix = value.match(/^\s*/)?.[0] ?? '';
         const numbers: Record<string, number> = { 'दीड हजार': 1500, 'अडीच हजार': 2500, 'दोन हजार': 2000, 'तीन हजार': 3000, 'पाचशे': 500, 'पाचशे रुपये': 500, 'एक हजार': 1000, 'पंधराशे': 1500, 'दोनशे': 200, 'तीनशे': 300, 'चारशे': 400, 'सहाशे': 600, 'सातशे': 700, 'आठशे': 800, 'नऊशे': 900 };
-        return prefix + (numbers[value.trim()] ?? value.trim());
+        // Look up with the nukta stripped so both "हज़ार" and "हजार" resolve.
+        return prefix + (numbers[value.trim().replace(/़/g, '')] ?? value.trim());
       });
 }
 
@@ -20,7 +21,7 @@ export function normalizeDevanagariDigits(text: string): string {
 const GARMENT_KEYWORDS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /lehenga[\s-]+blouse|लहंगा[\s-]+(?:ब्लाउज|ब्लाऊज)/i,          label: 'Lehenga Blouse' },
   { pattern: /blouse|ब्लाउज|ब्लाऊज/i,                                   label: 'Blouse' },
-  { pattern: /salwar[\s-]+suit|सलवार[\s-]?सूट/i,                 label: 'Salwar Suit' },
+  { pattern: /salwar[\s-]+suit|salwar[\s-]+kameez|\bsalwar\b|सलवार[\s-]?सूट|सलवार/i, label: 'Salwar Suit' },
   { pattern: /anarkali|अनारकली/i,                                 label: 'Anarkali' },
   { pattern: /sharara|शरारा/i,                                    label: 'Sharara' },
   { pattern: /palazzo|पलाज़ो/i,                                   label: 'Palazzo' },
@@ -39,6 +40,12 @@ const GARMENT_KEYWORDS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /trouser|pant|पैंट|पँट|पतलून/i,                         label: 'Pant' },
   { pattern: /shirt|कमीज़|कमीज|शर्ट/i,                                 label: 'Shirt' },
   { pattern: /choli|चोली/i,                                      label: 'Choli' },
+  { pattern: /\bpayjama\b|\bpyjama\b|\bpajama\b|पैजामा|पायजामा/i, label: 'Payjama' },
+  { pattern: /\bjeans\b|जीन्स/i,                                 label: 'Jeans' },
+  { pattern: /\bskirt\b|स्कर्ट/i,                                label: 'Skirt' },
+  { pattern: /\bsherwani\b|शेरवानी/i,                            label: 'Sherwani' },
+  { pattern: /\bblazer\b|ब्लेज़र/i,                              label: 'Blazer' },
+  { pattern: /\bpetticoat\b|पेटीकोट/i,                           label: 'Petticoat' },
 ];
 
 // ─── Design / style vocabulary ─────────────────────────────────────────────────
@@ -110,12 +117,12 @@ const MEAS_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
 
 // ─── Hindi number words ────────────────────────────────────────────────────────
 const HINDI_NUMBERS: Array<{ pattern: RegExp; value: number }> = [
-  { pattern: /teen[\s-]*hazaar|तीन[\s-]*हजार|3[\s-]*hazaar/i,       value: 3000 },
-  { pattern: /dhyai[\s-]*hazaar|ढाई[\s-]*हजार|2500/i,               value: 2500 },
-  { pattern: /do[\s-]*hazaar|दो[\s-]*हजार|2[\s-]*hazaar/i,          value: 2000 },
-  { pattern: /dera[\s-]*hazaar|डेढ़[\s-]*हजार/i,                    value: 1500 },
+  { pattern: /teen[\s-]*hazaar|तीन[\s-]*हज़?ार|3[\s-]*hazaar/i,       value: 3000 },
+  { pattern: /dhyai[\s-]*hazaar|ढाई[\s-]*हज़?ार|2500/i,               value: 2500 },
+  { pattern: /do[\s-]*hazaar|दो[\s-]*हज़?ार|2[\s-]*hazaar/i,          value: 2000 },
+  { pattern: /dera[\s-]*hazaar|डेढ़[\s-]*हज़?ार/i,                    value: 1500 },
   { pattern: /pandrah[\s-]*sau|पंद्रह[\s-]*सौ|15[\s-]*sau/i,        value: 1500 },
-  { pattern: /ek[\s-]*hazaar|एक[\s-]*हजार|1[\s-]*hazaar|hazaar|हजार/i, value: 1000 },
+  { pattern: /ek[\s-]*hazaar|एक[\s-]*हज़?ार|1[\s-]*hazaar|hazaar|हज़?ार/i, value: 1000 },
   { pattern: /nau[\s-]*sau|नौ[\s-]*सौ/i,                            value: 900 },
   { pattern: /aath[\s-]*sau|आठ[\s-]*सौ/i,                           value: 800 },
   { pattern: /saat[\s-]*sau|सात[\s-]*सौ/i,                          value: 700 },
@@ -267,7 +274,11 @@ function extractDesignAndMeasurements(rawText: string): {
   designNotes?: string;
   measurements?: string;
 } {
-  const text = normalizeDevanagariDigits(rawText);
+  const text = normalizeDevanagariDigits(rawText)
+    // Drop possessive + "naap" fillers so "आस्तीन का नाप 10 इंच" reads like
+    // "आस्तीन 10 इंच". The part word itself is never removed.
+    .replace(/(?:का|की|के)\s*(?:नाप|माप|साइज़?|साइज)\s*/g, ' ')
+    .replace(/\b(?:ka|ki|ke)\s+(?:naap|maap|size)\b\s*/gi, ' ');
 
   const designs: string[] = [];
   for (const { pattern, label } of DESIGN_PATTERNS) {

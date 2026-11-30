@@ -56,7 +56,69 @@ const MONTHS: Record<string, number> = {
   november: 10,
   dec: 11,
   december: 11,
+  // Romanized Hindi month names ("5 disambar")
+  janvari: 0,
+  farvari: 1,
+  farwari: 1,
+  aprel: 3,
+  agast: 7,
+  sitambar: 8,
+  sitambhar: 8,
+  aktubar: 9,
+  navambar: 10,
+  navember: 10,
+  disambar: 11,
+  disember: 11,
 };
+
+/** Devanagari month names — \b does not work for Devanagari, so match directly. */
+const HINDI_MONTHS: Record<string, number> = {
+  जनवरी: 0,
+  फ़रवरी: 1,
+  फरवरी: 1,
+  मार्च: 2,
+  अप्रैल: 3,
+  मई: 4,
+  जून: 5,
+  जुलाई: 6,
+  अगस्त: 7,
+  सितंबर: 8,
+  सितम्बर: 8,
+  अक्टूबर: 9,
+  अक्तूबर: 9,
+  नवंबर: 10,
+  नवम्बर: 10,
+  दिसंबर: 11,
+  दिसम्बर: 11,
+};
+
+const LATIN_DAY_MONTH_RE = new RegExp(
+  `\\b(\\d{1,2})\\s+(?:of\\s+)?(${Object.keys(MONTHS).join('|')})\\b`,
+  'i'
+);
+
+const DEV_DAY_MONTH_RE = new RegExp(
+  `(\\d{1,2})\\s+(${Object.keys(HINDI_MONTHS)
+    .sort((a, b) => b.length - a.length)
+    .join('|')})`
+);
+
+function findDayMonth(
+  lower: string,
+  original: string
+): { day: number; monthIdx: number } | null {
+  const latin = lower.match(LATIN_DAY_MONTH_RE);
+  if (latin) {
+    const monthIdx = MONTHS[latin[2].toLowerCase()];
+    if (monthIdx !== undefined) return { day: Number(latin[1]), monthIdx };
+  }
+  const dev = original.match(DEV_DAY_MONTH_RE);
+  if (dev) {
+    const monthIdx = HINDI_MONTHS[dev[2]];
+    if (monthIdx !== undefined) return { day: Number(dev[1]), monthIdx };
+  }
+  return null;
+}
 
 export function toISODate(date: Date): string {
   const y = date.getFullYear();
@@ -127,13 +189,11 @@ export function resolveDateFromText(
     };
   }
 
-  // Explicit day + month (e.g., "5 Dec" or "5 December")
-  const dayMonthMatch = lower.match(
-    /\b(\d{1,2})\s+(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\b/
-  );
-  if (dayMonthMatch) {
-    const day = Number(dayMonthMatch[1]);
-    const monthIdx = MONTHS[dayMonthMatch[2]];
+  // Explicit day + month: English, romanized Hindi, or Devanagari
+  // (e.g. "5 Dec", "5 disambar", "5 दिसंबर")
+  const dayMonth = findDayMonth(lower, text);
+  if (dayMonth) {
+    const { day, monthIdx } = dayMonth;
     let year = now.getFullYear();
     const candidate = new Date(year, monthIdx, day);
     if (candidate < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
@@ -164,6 +224,16 @@ export function resolveDateFromText(
       isoDate: iso,
       readable: formatReadableDate(iso),
       isAmbiguousRelative: true,
+    };
+  }
+
+  // "parso" / "परसों" = day after tomorrow (explicit, no confirmation needed)
+  if (/\bparso\b/.test(lower) || text.includes('परसों')) {
+    const iso = toISODate(addDays(now, 2));
+    return {
+      isoDate: iso,
+      readable: formatReadableDate(iso),
+      isAmbiguousRelative: false,
     };
   }
 

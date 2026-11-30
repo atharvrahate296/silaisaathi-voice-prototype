@@ -815,6 +815,10 @@ textarea:focus-visible {
 .voice-settings { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
 .voice-settings label { flex: 1 1 145px; display: flex; flex-direction: column; gap: 5px; font-size: 0.8rem; font-weight: 600; }
 .voice-settings small { width: 100%; font-size: 0.76rem; color: var(--text-secondary); line-height: 1.5; }
+.voice-availability { width: 100%; font-size: 0.76rem; line-height: 1.5; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-secondary); }
+.voice-availability[data-state='no-key'],
+.voice-availability[data-state='no-api'] { background: var(--danger-bg); border-color: var(--danger-text); color: var(--danger-text); font-weight: 600; }
+.voice-availability[data-state='ready'] { background: var(--accent-bg, #e8f4fd); border-color: var(--accent-border, #90caf9); }
 .mic-circle-btn:disabled { opacity: 0.6; cursor: wait; }
 .voice-status { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.5; }
 .review-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 14px; }

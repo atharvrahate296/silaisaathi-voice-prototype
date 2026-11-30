@@ -15,12 +15,23 @@ silaisaathi-voice-prototype/
 ├── docs/
 │   ├── DEMO_SCRIPT.md          # 3-minute YouTube demo storyboard & script
 │   └── PITCH_DECK.md           # 8-slide competition pitch deck outline
+├── api/                        # Vercel entry points → server/handlers.mjs
+│   ├── speech-config.js        # GET  /api/speech-config (key present?)
+│   ├── transcribe.js           # POST /api/transcribe    (Groq Whisper)
+│   └── understand.js           # POST /api/understand    (Groq GPT-OSS)
+├── server/
+│   ├── index.mjs               # Production HTTP server: dist/ + /api on one port
+│   ├── index.test.mjs          # Server, proxy-origin and zero-key tests
+│   ├── handlers.mjs            # Shared API handler (origin guard, rate limit)
+│   ├── groq.mjs                # Groq Whisper + structured extraction client
+│   └── groq.test.mjs           # Hosted-voice tests (mocked provider)
 ├── supabase/
 │   └── schema.sql              # Optional Postgres schema + RLS policy for Supabase
 ├── src/
 │   ├── components/
 │   │   ├── HomeView.tsx        # Primary mic CTA, due-tomorrow button, upcoming orders
 │   │   ├── VoiceCaptureSheet.tsx # Listening orb, slot-filling, safe recovery & demo chips
+│   │   ├── VoiceSettings.tsx   # Voice language + Whisper/Browser engine picker
 │   │   ├── OrderReviewCard.tsx # Editable structured confirmation form + balance math
 │   │   └── DueTomorrowView.tsx # Tomorrow's delivery list & pending balance summary
 │   ├── data/
@@ -32,14 +43,19 @@ silaisaathi-voice-prototype/
 │   ├── types/
 │   │   └── order.ts            # TailoringOrder, MicState, and VoiceParseResult types
 │   ├── utils/
+│   │   ├── audioTranscription.ts # MediaRecorder → /api/transcribe
 │   │   ├── dateResolver.ts     # English/Hindi/Hinglish relative & calendar date parser
-│   │   ├── speechService.ts    # Web Speech API + speechSynthesis wrapper
+│   │   ├── orderUnderstanding.ts # /api/understand client + result mapping
+│   │   ├── speechService.ts    # Hosted/Web Speech API + speechSynthesis wrapper
 │   │   ├── voiceParser.ts      # Deterministic order extraction & safe recovery rules
-│   │   └── voiceParser.test.ts # Vitest unit tests
+│   │   └── *.test.ts           # Vitest unit tests
 │   ├── App.tsx                 # Top-level screen router & state orchestration
 │   ├── main.tsx                # React entry point
 │   └── vite-env.d.ts           # Vite client env type definitions
-├── .env.example                # Optional Supabase env vars (not needed locally)
+├── .dockerignore               # Keeps node_modules, media and .env out of the image
+├── .env.example                # Placeholder env vars — no secrets required to start
+├── Dockerfile                  # Multi-stage: npm ci → build → node:22-alpine runtime
+├── docker-compose.yml          # `docker compose up --build` → http://localhost:3000
 ├── index.html                  # App shell & mobile viewport meta
 ├── LICENSE                     # MIT License
 ├── package.json                # Dependencies & npm scripts
@@ -54,14 +70,27 @@ silaisaathi-voice-prototype/
 
 Any developer or reviewer can clone and run the prototype locally with **zero secret keys, sign-in, or database setup**:
 
-```bash
-# 1. Enter the project directory
-cd silaisaathi-voice-prototype
+### One-command run (recommended for review)
 
-# 2. Install dependencies
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:3000** — `docker-compose.yml` maps `ports: 3000:3000`,
+and that port serves the real app (the SPA **and** the `/api` routes), not a
+default server page. No `.env` file is required: without `GROQ_API_KEY` the app
+still boots, the main screen loads, and the voice sheet shows a
+**"GROQ_API_KEY not set"** message while Browser mode and the demo chips keep
+every flow usable. To enable hosted voice, create a `.env` from `.env.example`,
+set `GROQ_API_KEY`, and run `docker compose up --build` again.
+
+### Run without Docker
+
+```bash
+# 1. Install dependencies
 npm install
 
-# 3. Start the local dev server
+# 2. Start the dev server (Vite serves the /api routes too)
 npm run dev
 ```
 
@@ -69,9 +98,17 @@ npm run dev
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm test` | Run Vitest unit tests (`src/utils/voiceParser.test.ts`) |
+| `npm test` | Run the Vitest suite (parser, dates, Marathi, hosted voice, production server) |
 | `npm run build` | Type-check (`tsc -b`) and build static bundle into `dist/` |
-| `npm run preview` | Preview the production `dist/` build locally |
+| `npm start` | Serve the built app **and** `/api` on `PORT` (default 3000) |
+| `npm run serve` | `build` then `start` — the same thing Docker runs |
+| `npm run preview` | Preview the static `dist/` build only (**no `/api`**) |
+
+> **Why `npm start` matters.** `vite dev` serves `/api` through a dev-only
+> middleware and Vercel serves it through serverless functions; `vite preview`
+> and a plain static host do not. `server/index.mjs` is the production server
+> that pairs the built SPA with the same handler, so Docker (and any VPS)
+> exposes a working voice API on one port.
 
 ---
 

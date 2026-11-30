@@ -17,8 +17,11 @@ export async function understandOrder(transcript: string, options: {
     body: JSON.stringify({ transcript, mode: options.mode, draft: options.draft, requestedSlot: options.requestedSlot }),
     signal: AbortSignal.any([options.signal, AbortSignal.timeout(55_000)]),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Language understanding failed.');
+  // A static host answers /api with HTML; treat that as "service missing"
+  // rather than surfacing a JSON parse failure.
+  const result = await response.json().catch(() => null);
+  if (!result || typeof result !== 'object') throw new Error('Language service is not reachable in this deployment.');
+  if (!response.ok) throw new Error(typeof result.error === 'string' && result.error ? result.error : 'Language understanding failed.');
   if (!result.fields || typeof result.fields !== 'object' || !['create_order', 'update_order', 'confirm_save', 'query_due_tomorrow', 'unknown'].includes(result.intent)) throw new Error('Invalid language understanding result.');
   return result;
 }

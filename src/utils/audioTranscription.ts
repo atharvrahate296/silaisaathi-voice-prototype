@@ -16,7 +16,19 @@ export function startAudioRecording(options: ListenOptions): ListeningSession {
     try {
       options.onStatus?.('Connecting to hosted Whisper…');
       const config = await fetch('/api/speech-config', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
-      if (!config.ok || !(await config.json()).enabled) { fail('Hosted Whisper is not enabled. Add the Groq API key in settings or select Browser mode.'); return; }
+      // A static host answers /api with the SPA shell (200 + HTML). Detect that
+      // explicitly instead of letting json() throw a misleading "check your
+      // connection" error.
+      let speechConfig: { enabled?: unknown } | null = null;
+      try { speechConfig = await config.json(); } catch { speechConfig = null; }
+      if (speechConfig === null) {
+        fail('Voice API not reachable. Run the app with `npm start` or Docker Compose so /api exists, or select Browser mode.');
+        return;
+      }
+      if (speechConfig.enabled !== true) {
+        fail('GROQ_API_KEY not set. Add it to .env (see .env.example) and restart, or select Browser mode.');
+        return;
+      }
       if (stopped || cancelled) { finish(); return; }
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (stopped || cancelled) { finish(); return; }
@@ -36,8 +48,21 @@ export function startAudioRecording(options: ListenOptions): ListeningSession {
             const ext = audio.type.includes('mp4') ? 'mp4' : audio.type.includes('ogg') ? 'ogg' : 'webm';
             form.set('file', audio, `speech.${ext}`); form.set('language', options.lang || 'auto');
             const response = await fetch('/api/transcribe', { method: 'POST', body: form, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55_000)]) });
-            const result = await response.json(); if (cancelled) return;
-            if (!response.ok) { fail(result.error || 'Transcription failed. Please retry.'); return; }
+            let result: { text?: unknown; error?: unknown } | null = null;
+            try { result = await response.json(); } catch { result = null; }
+            if (cancelled) return;
+            if (result === null) {
+              // HTML (or anything else) instead of JSON means the API route is
+              // not deployed — not that the microphone failed.
+              fail(response.status === 404 || response.status === 405
+                ? 'Voice API not reachable at /api/transcribe. Run `npm start` or Docker Compose, or select Browser mode.'
+                : 'Transcription failed: the server returned an unexpected response. Please retry.');
+              return;
+            }
+            if (!response.ok) {
+              fail(typeof result.error === 'string' && result.error ? result.error : 'Transcription failed. Please retry.');
+              return;
+            }
             if (typeof result.text !== 'string' || !result.text.trim()) { fail('No speech detected. Please try again.'); return; }
             options.onInterim?.(result.text, result.text); options.onFinal(result.text); finish();
           } catch { fail('Transcription could not connect or timed out. Please try again.'); }

@@ -1,0 +1,17 @@
+services:
+  silaisaathi:
+    build: .
+    image: silaisaathi:latest
+    container_name: silaisaathi
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. The app starts and shows its main screen with no keys at all;
+      # without a key the mic shows a clear "GROQ_API_KEY not set" message and
+      # Browser mode / demo chips keep every flow usable.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_TRANSCRIPTION_MODEL: ${GROQ_TRANSCRIPTION_MODEL:-whisper-large-v3}
+      GROQ_EXTRACTION_MODEL: ${GROQ_EXTRACTION_MODEL:-openai/gpt-oss-120b}
+      # Optional: pin the public origin allowed to call the voice API from a browser.
+      APP_ORIGIN: ${APP_ORIGIN:-}
+    restart: unless-stopped

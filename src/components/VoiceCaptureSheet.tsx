@@ -107,6 +107,7 @@ export function VoiceCaptureSheet({
   const [showSimulator, setShowSimulator] = useState(true);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [langSwitchBanner, setLangSwitchBanner] = useState<string | null>(null);
+  const [voiceAvailability, setVoiceAvailability] = useState<'checking' | 'ready' | 'no-key' | 'no-api' | 'browser'>('checking');
 
   const stopListeningRef = useRef<ListeningSession | null>(null);
   /** True while the microphone session is running (may outlive `micState`). */
@@ -123,6 +124,30 @@ export function VoiceCaptureSheet({
       understandingRef.current?.abort();
     };
   }, []);
+
+  // Report hosted-voice readiness up front so a reviewer who opens the app with
+  // no keys immediately sees "GROQ_API_KEY not set" instead of discovering it
+  // only after tapping the microphone.
+  useEffect(() => {
+    if (voiceSettings.engine === 'browser') {
+      setVoiceAvailability('browser');
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/speech-config', { signal: AbortSignal.timeout(5000) });
+        const payload: { enabled?: unknown } | null = await response.json().catch(() => null);
+        if (!alive) return;
+        setVoiceAvailability(payload === null ? 'no-api' : payload.enabled === true ? 'ready' : 'no-key');
+      } catch {
+        if (alive) setVoiceAvailability('no-api');
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [voiceSettings.engine]);
 
   const getNextMissingPrompt = (
     current: DraftOrder,
@@ -250,10 +275,11 @@ export function VoiceCaptureSheet({
       if (controller.signal.aborted || !mountedRef.current) return;
       parsed = toCaptureResult(understood, text, existingOrders, isSlotFill);
       setVoiceStatus(`Understood: ${ { en: 'English', hi: 'हिंदी', hinglish: 'Hinglish', mr: 'मराठी' }[understood.language] }`);
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted || !mountedRef.current) return;
       parsed = parseVoiceUtterance(text, { existingOrders, isSlotFill });
-      setSpeechError('Hosted understanding unavailable. Used basic parsing; check all details or retry.');
+      const reason = error instanceof Error && error.message ? error.message : 'Hosted understanding unavailable.';
+      setSpeechError(`${reason} Used basic parsing; check all details or retry.`);
     } finally { understandingActiveRef.current = false; }
     mergeAndAdvance(parsed, draft, skippedFields);
 
@@ -388,6 +414,17 @@ export function VoiceCaptureSheet({
       )}
 
       <VoiceSettings {...voiceSettings} disabled={isRecording || micState === 'processing'} />
+      {voiceAvailability !== 'ready' && (
+        <div className="voice-availability" role="status" data-state={voiceAvailability}>
+          {voiceAvailability === 'checking' && 'Checking hosted voice…'}
+          {voiceAvailability === 'no-key' &&
+            'GROQ_API_KEY not set — hosted Whisper is off. Add it to .env (see .env.example) and restart, or switch Recognition to Browser mode and use the demo chips below.'}
+          {voiceAvailability === 'no-api' &&
+            'Voice API not reachable at /api — start the app with `npm start` or `docker compose up --build`, or switch Recognition to Browser mode.'}
+          {voiceAvailability === 'browser' &&
+            'Browser recognition selected — no API key needed. Works best in Chrome / Edge / Android Chrome.'}
+        </div>
+      )}
       {/* Listening Box */}
       <div className="listening-box">
         <button
