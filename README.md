@@ -210,7 +210,10 @@ Hindi, Hinglish, Marathi, English (India), and automatic speech-language detecti
 are available on capture and review. Hindi/Hinglish uses a Hindi decoding hint;
 Marathi uses `mr`; English uses `en`; Auto omits the hint. Mixed speech may produce
 native script or mixed script, so names and free-form descriptions retain their
-transcribed language. Interface labels remain English/Hindi independently.
+transcribed language. The interface language follows what the user speaks: every
+transcript is language-detected and the whole screen switches to English, Hindi
+(Hinglish maps to Hindi) or Marathi, with a banner announcing the change. The
+header toggle cycles the same three languages manually.
 
 Understanding handles create/update orders, explicit save commands, and tomorrow's
 delivery queries. Extracted fields include customer name, phone, garment, free-form

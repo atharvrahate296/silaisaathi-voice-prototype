@@ -30,6 +30,7 @@ export function HomeView({
   onToggleSpeech,
 }: HomeViewProps) {
   const isHindi = language === 'hi';
+  const isMarathi = language === 'mr';
 
   return (
     <>
@@ -37,7 +38,11 @@ export function HomeView({
         <div className="brand-group">
           <h1 className="brand-title">SilaiSaathi</h1>
           <span className="brand-subtitle">
-            {isHindi ? 'दर्ज़ी वॉइस साथी (प्रोटोटाइप)' : 'Voice order companion'}
+            {isMarathi
+              ? 'दर्जी वॉइस साथी (प्रोटोटाइप)'
+              : isHindi
+                ? 'दर्ज़ी वॉइस साथी (प्रोटोटाइप)'
+                : 'Voice order companion'}
           </span>
         </div>
         <div className="header-actions">
@@ -57,7 +62,7 @@ export function HomeView({
             onClick={onToggleLanguage}
             aria-label="Toggle UI language"
           >
-            {isHindi ? 'EN' : 'हिंदी'}
+            {language === 'en' ? 'हिंदी' : language === 'hi' ? 'मराठी' : 'EN'}
           </button>
           <button
             type="button"
@@ -75,7 +80,7 @@ export function HomeView({
             aria-label="Reset demo orders"
           >
             <RotateCcw size={14} />
-            <span>{isHindi ? 'रीसेट' : 'Reset'}</span>
+            <span>{isMarathi ? 'रीसेट' : isHindi ? 'रीसेट' : 'Reset'}</span>
           </button>
         </div>
       </header>
@@ -89,20 +94,26 @@ export function HomeView({
 
         <section className="hero-card" aria-label="Voice actions">
           <p className="hero-hint">
-            {isHindi
-              ? 'ग्राहक का नाप लेने के तुरंत बाद बोलकर ऑर्डर दर्ज करें।'
-              : 'Speak the order right after measuring — no typing needed.'}
+            {isMarathi
+              ? 'नाप घेतल्यावर लगेच बोलून ऑर्डर नोंदवा — लिहावे लागणार नाही.'
+              : isHindi
+                ? 'ग्राहक का नाप लेने के तुरंत बाद बोलकर ऑर्डर दर्ज करें।'
+                : 'Speak the order right after measuring — no typing needed.'}
           </p>
 
           <button type="button" className="primary-mic-btn" onClick={onStartVoiceOrder}>
             <Mic size={22} />
-            <span>{isHindi ? 'नया वॉइस ऑर्डर' : 'New voice order'}</span>
+            <span>{isMarathi ? 'नवीन वॉइस ऑर्डर' : isHindi ? 'नया वॉइस ऑर्डर' : 'New voice order'}</span>
           </button>
 
           <button type="button" className="secondary-query-btn" onClick={onAskDueTomorrow}>
             <CalendarClock size={18} />
             <span>
-              {isHindi ? 'पूछें: "कल क्या देना है?"' : 'Ask: "What is due tomorrow?"'}
+              {isMarathi
+                ? 'विचारा: "उद्या काय द्यायचे?"'
+                : isHindi
+                  ? 'पूछें: "कल क्या देना है?"'
+                  : 'Ask: "What is due tomorrow?"'}
             </span>
           </button>
         </section>
@@ -110,7 +121,7 @@ export function HomeView({
         <section aria-label="Upcoming orders">
           <div className="section-header">
             <h2 className="section-title">
-              {isHindi ? 'आगामी ऑर्डर' : 'Upcoming orders'}
+              {isMarathi ? 'आगामी ऑर्डर्स' : isHindi ? 'आगामी ऑर्डर' : 'Upcoming orders'}
             </h2>
             <span className="count-badge">{orders.length}</span>
           </div>
@@ -144,7 +155,10 @@ export function HomeView({
                   </div>
 
                   <div className="order-card-meta">
-                    <span>Due: {formatShortDate(order.deliveryDate)}</span>
+                    <span>
+                      {isMarathi ? 'डिलिव्हरी: ' : isHindi ? 'डिलीवरी: ' : 'Due: '}
+                      {formatShortDate(order.deliveryDate)}
+                    </span>
                     {order.totalAmount !== null ? (
                       <span className={order.balance === 0 ? 'balance-paid' : 'balance-due'}>
                         Total ₹{order.totalAmount.toLocaleString('en-IN')}
@@ -155,8 +169,14 @@ export function HomeView({
                     ) : (
                       <span className="balance-due">
                         {order.advancePaid > 0
-                          ? `Adv ₹${order.advancePaid.toLocaleString('en-IN')} • Total pending`
-                          : 'Total pending'}
+                          ? `Adv ₹${order.advancePaid.toLocaleString('en-IN')} • ${
+                              isMarathi ? 'एकूण शिल्लक' : isHindi ? 'कुल बकाया' : 'Total pending'
+                            }`
+                          : isMarathi
+                            ? 'एकूण शिल्लक'
+                            : isHindi
+                              ? 'कुल बकाया'
+                              : 'Total pending'}
                       </span>
                     )}
                   </div>

@@ -66,3 +66,42 @@ describe('HomeView money display on the main screen', () => {
     expect(html).not.toContain('Adv ₹');
   });
 });
+
+describe('HomeView follows the selected UI language', () => {
+  function renderIn(language: 'en' | 'hi' | 'mr'): string {
+    return renderToStaticMarkup(
+      <HomeView
+        orders={[baseOrder]}
+        storageMode="local"
+        language={language}
+        speechEnabled
+        toastMessage={null}
+        onStartVoiceOrder={() => {}}
+        onAskDueTomorrow={() => {}}
+        onSelectOrder={() => {}}
+        onResetDemo={() => {}}
+        onToggleLanguage={() => {}}
+        onToggleSpeech={() => {}}
+      />
+    );
+  }
+
+  it('renders Hindi text when Hindi is selected', () => {
+    const html = renderIn('hi');
+    expect(html).toContain('नया वॉइस ऑर्डर');
+    expect(html).toContain('आगामी ऑर्डर');
+  });
+
+  it('renders Marathi text when Marathi is selected', () => {
+    const html = renderIn('mr');
+    expect(html).toContain('नवीन वॉइस ऑर्डर');
+    expect(html).toContain('आगामी ऑर्डर्स');
+    expect(html).toContain('उद्या काय द्यायचे');
+  });
+
+  it('offers the next language in the toggle (en → hi → mr → en)', () => {
+    expect(renderIn('en')).toContain('>हिंदी<');
+    expect(renderIn('hi')).toContain('>मराठी<');
+    expect(renderIn('mr')).toContain('>EN<');
+  });
+});

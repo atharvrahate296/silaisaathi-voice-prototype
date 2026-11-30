@@ -7,7 +7,7 @@ export type MicState =
   | 'needs_confirmation'
   | 'saved';
 
-export type UiLanguage = 'en' | 'hi';
+export type UiLanguage = 'en' | 'hi' | 'mr';
 
 export interface TailoringOrder {
   id: string;

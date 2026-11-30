@@ -23,6 +23,7 @@ export function OrderReviewCard({
   onCancel,
 }: OrderReviewCardProps) {
   const isHindi = language === 'hi';
+  const isMarathi = language === 'mr';
   const voiceSettings = useVoiceSettings();
   const [voiceStatus, setVoiceStatus] = useState('');
   const understandingRef = useRef<AbortController | null>(null);
@@ -133,7 +134,13 @@ export function OrderReviewCard({
       setVoiceStatus('Hosted understanding unavailable. Used basic parsing; review all changes.');
     } finally { understandingActiveRef.current = false; if (!controller.signal.aborted) setIsProcessing(false); }
     if (cmd.action === 'confirm_save') {
-      setVoiceFeedback(isHindi ? 'ऑर्डर सेव किया जा रहा है...' : cmd.summary);
+      setVoiceFeedback(
+        isMarathi
+          ? 'ऑर्डर सेव्ह केला जात आहे...'
+          : isHindi
+            ? 'ऑर्डर सेव किया जा रहा है...'
+            : cmd.summary
+      );
       onSave(buildFinalOrder());
       return;
     }
@@ -155,7 +162,11 @@ export function OrderReviewCard({
 
       setVoiceFeedback(
         `${cmd.summary} ${
-          isHindi ? 'सेव करने के लिए "सेव करो" बोलें।' : 'Say "save order" to confirm.'
+          isMarathi
+            ? '"सेव्ह करा" म्हणून सांगा.'
+            : isHindi
+              ? 'सेव करने के लिए "सेव करो" बोलें।'
+              : 'Say "save order" to confirm.'
         }`
       );
       return;
@@ -177,9 +188,11 @@ export function OrderReviewCard({
 
     setIsListening(true);
     setVoiceFeedback(
-      isHindi
-        ? 'सुन रहे हैं... बदलाव बोलें या "सेव करो" कहें'
-        : 'Listening... say a change or "save order"'
+      isMarathi
+        ? 'ऐकत आहोत... बदल बोला किंवा "सेव्ह करा" म्हणा'
+        : isHindi
+          ? 'सुन रहे हैं... बदलाव बोलें या "सेव करो" कहें'
+          : 'Listening... say a change or "save order"'
     );
 
     stopListeningRef.current = startListening({
@@ -206,18 +219,30 @@ export function OrderReviewCard({
       <div className="sheet-top">
         <button type="button" className="icon-text-btn" onClick={onCancel}>
           <ArrowLeft size={16} />
-          <span>{isHindi ? 'वापस' : 'Back'}</span>
+          <span>{isMarathi ? 'परत' : isHindi ? 'वापस' : 'Back'}</span>
         </button>
         <span className="mic-state-pill needs_confirmation">
-          {isNew ? (isHindi ? 'पुष्टि करें' : 'Needs confirmation') : isHindi ? 'बदलें' : 'Edit order'}
+          {isNew
+            ? isMarathi
+              ? 'पुष्टी करा'
+              : isHindi
+                ? 'पुष्टि करें'
+                : 'Needs confirmation'
+            : isMarathi
+              ? 'बदला'
+              : isHindi
+                ? 'बदलें'
+                : 'Edit order'}
         </span>
       </div>
 
       <h2 className="section-title">
         {isNew
-          ? isHindi
-            ? 'ऑर्डर जांचें और बोलकर पुष्टि करें'
-            : 'Review & confirm by voice'
+          ? isMarathi
+            ? 'ऑर्डर तपासा आणि बोलून पुष्टी करा'
+            : isHindi
+              ? 'ऑर्डर जांचें और बोलकर पुष्टि करें'
+              : 'Review & confirm by voice'
           : `${customerName} — ${garmentType}`}
       </h2>
 
@@ -238,14 +263,18 @@ export function OrderReviewCard({
           </button>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              {isHindi
-                ? 'बोलकर बदलें या सेव करें'
-                : 'Hands-free edit or confirm'}
+              {isMarathi
+                ? 'बोलून बदला किंवा सेव्ह करा'
+                : isHindi
+                  ? 'बोलकर बदलें या सेव करें'
+                  : 'Hands-free edit or confirm'}
             </div>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-              {isHindi
-                ? 'बोलें: "total 1800 karo", "design V-neck", या "सेव करो"'
-                : 'Say: "change total to 1800", "V-neck", or "save order"'}
+              {isMarathi
+                ? 'बोला: "total 1800 karo", "design V-neck", किंवा "सेव्ह करा"'
+                : isHindi
+                  ? 'बोलें: "total 1800 karo", "design V-neck", या "सेव करो"'
+                  : 'Say: "change total to 1800", "V-neck", or "save order"'}
             </div>
           </div>
           {isListening && (
@@ -291,14 +320,16 @@ export function OrderReviewCard({
             value={voiceCommandInput}
             onChange={(e) => setVoiceCommandInput(e.target.value)}
             placeholder={
-              isHindi
-                ? 'या लिखें: total 1800 / सेव करो'
-                : 'Or say/type: change total to 1800 / save order'
+              isMarathi
+                ? 'किंवा लिहा: total 1800 / सेव्ह करा'
+                : isHindi
+                  ? 'या लिखें: total 1800 / सेव करो'
+                  : 'Or say/type: change total to 1800 / save order'
             }
             aria-label="Natural language review command"
           />
           <button type="submit" disabled={isProcessing} className="send-btn" style={{ minHeight: '38px' }}>
-            {isHindi ? 'लागू करें' : 'Apply'}
+            {isMarathi ? 'लागू करा' : isHindi ? 'लागू करें' : 'Apply'}
           </button>
         </form>
 
@@ -320,9 +351,9 @@ export function OrderReviewCard({
           <button
             type="button"
             className="sim-chip"
-            onClick={() => handleReviewVoiceCommand(isHindi ? 'सेव करो' : 'save order')}
+            onClick={() => handleReviewVoiceCommand(isMarathi ? 'सेव्ह करा' : isHindi ? 'सेव करो' : 'save order')}
           >
-            {isHindi ? '"सेव करो"' : '"save order"'}
+            {isMarathi ? '"सेव्ह करा"' : isHindi ? '"सेव करो"' : '"save order"'}
           </button>
         </div>
       </section>
@@ -330,9 +361,11 @@ export function OrderReviewCard({
       {missingFields.length > 0 && (
         <div className="recovery-card" role="alert">
           <p className="recovery-title">
-            {isHindi
-              ? `अधूरी जानकारी (${missingFields.join(', ')}) — "Needs details" के रूप में सेव होगा।`
-              : `Missing: ${missingFields.join(', ')} — will save as "Needs details" unless filled.`}
+            {isMarathi
+              ? `अपुरी माहिती (${missingFields.join(', ')}) — "तपशील अपुरे" म्हणून सेव होईल.`
+              : isHindi
+                ? `अधूरी जानकारी (${missingFields.join(', ')}) — "Needs details" के रूप में सेव होगा।`
+                : `Missing: ${missingFields.join(', ')} — will save as "Needs details" unless filled.`}
           </p>
         </div>
       )}
@@ -341,7 +374,7 @@ export function OrderReviewCard({
         <fieldset className="review-fields" disabled={isProcessing || isListening}>
         <div className="form-row-2">
           <div className="form-field">
-            <label htmlFor="customerName">{isHindi ? 'ग्राहक *' : 'Customer *'}</label>
+            <label htmlFor="customerName">{isMarathi ? 'ग्राहक *' : isHindi ? 'ग्राहक *' : 'Customer *'}</label>
             <input
               id="customerName"
               className="text-input"
@@ -352,7 +385,7 @@ export function OrderReviewCard({
             />
           </div>
           <div className="form-field">
-            <label htmlFor="garmentType">{isHindi ? 'कपड़ा *' : 'Garment *'}</label>
+            <label htmlFor="garmentType">{isMarathi ? 'कपडा *' : isHindi ? 'कपड़ा *' : 'Garment *'}</label>
             <input
               id="garmentType"
               className="text-input"
@@ -365,7 +398,7 @@ export function OrderReviewCard({
         </div>
 
         <div className="form-field">
-          <label htmlFor="designNotes">{isHindi ? 'डिज़ाइन / स्टाइल' : 'Design / Style Notes'}</label>
+          <label htmlFor="designNotes">{isMarathi ? 'डिझाइन / शैली' : isHindi ? 'डिज़ाइन / स्टाइल' : 'Design / Style Notes'}</label>
           <input
             id="designNotes"
             className="text-input"
@@ -376,7 +409,7 @@ export function OrderReviewCard({
         </div>
 
         <div className="form-field">
-          <label htmlFor="measurements">{isHindi ? 'नाप (वैकल्पिक)' : 'Measurements (optional)'}</label>
+          <label htmlFor="measurements">{isMarathi ? 'नाप (पर्यायी)' : isHindi ? 'नाप (वैकल्पिक)' : 'Measurements (optional)'}</label>
           <input
             id="measurements"
             className="text-input"
@@ -388,7 +421,7 @@ export function OrderReviewCard({
 
         <div className="form-row-2">
           <div className="form-field">
-            <label htmlFor="deliveryDate">{isHindi ? 'डिलीवरी तारीख' : 'Delivery Date'}</label>
+            <label htmlFor="deliveryDate">{isMarathi ? 'डिलिव्हरी तारीख' : isHindi ? 'डिलीवरी तारीख' : 'Delivery Date'}</label>
             <input
               id="deliveryDate"
               type="date"
@@ -398,7 +431,7 @@ export function OrderReviewCard({
             />
           </div>
           <div className="form-field">
-            <label htmlFor="fittingDate">{isHindi ? 'फिटिंग तारीख' : 'Fitting Date (optional)'}</label>
+            <label htmlFor="fittingDate">{isMarathi ? 'फिटिंग तारीख (पर्यायी)' : isHindi ? 'फिटिंग तारीख' : 'Fitting Date (optional)'}</label>
             <input
               id="fittingDate"
               type="date"
@@ -411,7 +444,7 @@ export function OrderReviewCard({
 
         <div className="form-row-2">
           <div className="form-field">
-            <label htmlFor="totalAmount">{isHindi ? 'कुल राशि (₹)' : 'Total Amount (₹)'}</label>
+            <label htmlFor="totalAmount">{isMarathi ? 'एकूण रक्कम (₹)' : isHindi ? 'कुल राशि (₹)' : 'Total Amount (₹)'}</label>
             <input
               id="totalAmount"
               type="number"
@@ -423,7 +456,7 @@ export function OrderReviewCard({
             />
           </div>
           <div className="form-field">
-            <label htmlFor="advancePaid">{isHindi ? 'एडवांस (₹)' : 'Advance Paid (₹)'}</label>
+            <label htmlFor="advancePaid">{isMarathi ? 'आधी भरलेले (₹)' : isHindi ? 'एडवांस (₹)' : 'Advance Paid (₹)'}</label>
             <input
               id="advancePaid"
               type="number"
@@ -438,7 +471,7 @@ export function OrderReviewCard({
 
         <div className="form-row-2">
           <div className="form-field">
-            <label htmlFor="phone">{isHindi ? 'फ़ोन (वैकल्पिक)' : 'Phone (optional)'}</label>
+            <label htmlFor="phone">{isMarathi ? 'फोन (पर्यायी)' : isHindi ? 'फ़ोन (वैकल्पिक)' : 'Phone (optional)'}</label>
             <input
               id="phone"
               type="tel"
@@ -449,7 +482,7 @@ export function OrderReviewCard({
             />
           </div>
           <div className="form-field">
-            <label htmlFor="status">{isHindi ? 'स्थिति' : 'Status'}</label>
+            <label htmlFor="status">{isMarathi ? 'स्थिती' : isHindi ? 'स्थिति' : 'Status'}</label>
             <select
               id="status"
               className="text-input"
@@ -465,19 +498,21 @@ export function OrderReviewCard({
         </div>
 
         <div className="balance-summary">
-          <span>{isHindi ? 'बकाया राशि (Balance)' : 'Balance remaining'}</span>
+          <span>{isMarathi ? 'शिल्लक रक्कम' : isHindi ? 'बकाया राशि (Balance)' : 'Balance remaining'}</span>
           <span>
             {balance === null
-              ? isHindi
-                ? 'कुल राशि दर्ज नहीं'
-                : 'Total not set'
+              ? isMarathi
+                ? 'एकूण रक्कम नोंदवलेली नाही'
+                : isHindi
+                  ? 'कुल राशि दर्ज नहीं'
+                  : 'Total not set'
               : `₹${balance.toLocaleString('en-IN')}`}
           </span>
         </div>
 
         <button type="submit" disabled={isProcessing || isListening} className="primary-save-btn">
           <CheckCircle2 size={20} />
-          <span>{isHindi ? 'ऑर्डर सेव करें' : 'Confirm & Save Order'}</span>
+          <span>{isMarathi ? 'ऑर्डर सेव्ह करा' : isHindi ? 'ऑर्डर सेव करें' : 'Confirm & Save Order'}</span>
         </button>
         </fieldset>
       </form>

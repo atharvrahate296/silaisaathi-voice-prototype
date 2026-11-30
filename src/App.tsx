@@ -17,7 +17,7 @@ const LANG_STORAGE_KEY = 'silaisaathi_lang_v1';
 
 function getInitialLanguage(): UiLanguage {
   const saved = localStorage.getItem(LANG_STORAGE_KEY);
-  return saved === 'hi' ? 'hi' : 'en';
+  return saved === 'hi' || saved === 'mr' ? saved : 'en';
 }
 
 export function App() {
@@ -30,7 +30,7 @@ export function App() {
 
   const handleToggleLanguage = () => {
     setLanguage((prev) => {
-      const next: UiLanguage = prev === 'en' ? 'hi' : 'en';
+      const next: UiLanguage = prev === 'en' ? 'hi' : prev === 'hi' ? 'mr' : 'en';
       localStorage.setItem(LANG_STORAGE_KEY, next);
       return next;
     });
@@ -79,16 +79,24 @@ export function App() {
 
     const balanceText =
       orderToSave.balance !== null
-        ? language === 'hi'
-          ? `बकाया ₹${orderToSave.balance}।`
-          : `Balance ₹${orderToSave.balance}.`
+        ? language === 'mr'
+          ? `शिल्लक ₹${orderToSave.balance}.`
+          : language === 'hi'
+            ? `बकाया ₹${orderToSave.balance}।`
+            : `Balance ₹${orderToSave.balance}.`
         : '';
     const confirmMsg =
-      language === 'hi'
-        ? `${orderToSave.customerName} का ${orderToSave.garmentType} ऑर्डर सेव हो गया। ${balanceText}`
-        : `Saved ${orderToSave.garmentType} order for ${orderToSave.customerName}. ${balanceText}`;
+      language === 'mr'
+        ? `${orderToSave.garmentType} ऑर्डर ${orderToSave.customerName}साठी सेव्ह झाला. ${balanceText}`
+        : language === 'hi'
+          ? `${orderToSave.customerName} का ${orderToSave.garmentType} ऑर्डर सेव हो गया। ${balanceText}`
+          : `Saved ${orderToSave.garmentType} order for ${orderToSave.customerName}. ${balanceText}`;
     showToast(confirmMsg);
-    speakConfirmation(confirmMsg, speechEnabled, language === 'hi' ? 'hi-IN' : 'en-IN');
+    speakConfirmation(
+      confirmMsg,
+      speechEnabled,
+      language === 'hi' ? 'hi-IN' : language === 'mr' ? 'mr-IN' : 'en-IN'
+    );
   };
 
   const handleResetDemo = async () => {

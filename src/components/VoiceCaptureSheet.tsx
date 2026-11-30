@@ -19,7 +19,7 @@ import { computeBalance, parseVoiceUtterance } from '../utils/voiceParser';
 import { VoiceSettings, useVoiceSettings } from './VoiceSettings';
 import type { ListeningSession } from '../utils/speechService';
 import { understandOrder, toCaptureResult } from '../utils/orderUnderstanding';
-import { detectLanguage } from '../utils/languageDetect';
+import { detectLanguage, uiLanguageFor } from '../utils/languageDetect';
 import { isSpeechRecognitionSupported, startListening } from '../utils/speechService';
 
 interface VoiceCaptureSheetProps {
@@ -93,6 +93,7 @@ export function VoiceCaptureSheet({
   onAutoSwitchLanguage,
 }: VoiceCaptureSheetProps) {
   const isHindi = language === 'hi';
+  const isMarathi = language === 'mr';
   const voiceSettings = useVoiceSettings();
   const [voiceStatus, setVoiceStatus] = useState('');
   const understandingRef = useRef<AbortController | null>(null);
@@ -156,25 +157,31 @@ export function VoiceCaptureSheet({
     if (!current.customerName && !skipped.includes('customerName')) {
       return {
         field: 'customerName',
-        question: isHindi
-          ? 'ग्राहक का नाम क्या है? (जैसे: मीना)'
-          : 'Who is the customer? (e.g., Meena)',
+        question: isMarathi
+          ? 'ग्राहकाचं नाम काय आहे? (उदा.: मीना)'
+          : isHindi
+            ? 'ग्राहक का नाम क्या है? (जैसे: मीना)'
+            : 'Who is the customer? (e.g., Meena)',
       };
     }
     if (!current.garmentType && !skipped.includes('garmentType')) {
       return {
         field: 'garmentType',
-        question: isHindi
-          ? 'कौन सा कपड़ा सिलना है? (जैसे: ब्लाउज, कुर्ता)'
-          : 'Which garment is this order for? (e.g., Blouse, Kurta)',
+        question: isMarathi
+          ? 'कोणता कपडा सिलवायचा आहे? (उदा.: ब्लाउज, कुर्ता)'
+          : isHindi
+            ? 'कौन सा कपड़ा सिलना है? (जैसे: ब्लाउज, कुर्ता)'
+            : 'Which garment is this order for? (e.g., Blouse, Kurta)',
       };
     }
     if (!current.deliveryDate && !skipped.includes('deliveryDate')) {
       return {
         field: 'deliveryDate',
-        question: isHindi
-          ? 'डिलीवरी कब देनी है? (जैसे: शुक्रवार या 5 दिसंबर)'
-          : 'When is the delivery date? (e.g., Friday or 5 December)',
+        question: isMarathi
+          ? 'डिलिव्हरी कधी द्यायची? (उदा.: शुक्रवार किंवा 5 डिसेंबर)'
+          : isHindi
+            ? 'डिलीवरी कब देनी है? (जैसे: शुक्रवार या 5 दिसंबर)'
+            : 'When is the delivery date? (e.g., Friday or 5 December)',
       };
     }
     if (
@@ -183,9 +190,11 @@ export function VoiceCaptureSheet({
     ) {
       return {
         field: 'detailsAndTotal',
-        question: isHindi
-          ? 'डिज़ाइन, नाप या कुल राशि बताएं (जैसे: "बोट नेक, आस्तीन 10 इंच, कुल 1500")'
-          : 'Any design notes, measurements, or total amount? (e.g., "boat neck, sleeve 10 inches, total 1,500")',
+        question: isMarathi
+          ? 'डिझाइन, नाप किंवा एकूण रक्कम सांगा (उदा.: "बोट नेक, बाहेरची उंची 10 इंच, एकूण 1500")'
+          : isHindi
+            ? 'डिज़ाइन, नाप या कुल राशि बताएं (जैसे: "बोट नेक, आस्तीन 10 इंच, कुल 1500")'
+            : 'Any design notes, measurements, or total amount? (e.g., "boat neck, sleeve 10 inches, total 1,500")',
       };
     }
     return null;
@@ -254,16 +263,21 @@ export function VoiceCaptureSheet({
     // typed input and demo chips show exactly what was submitted.
     if (!fromVoice) setTranscript(text);
 
-    // Auto-detect language from the transcript and notify the parent to switch.
-    // Hinglish (romanized Hindi) never triggers a switch — it parses cleanly
-    // in either UI mode, so flipping modes mid-conversation would be noisy.
+    // Auto-detect the spoken language and switch the whole screen to it, so the
+    // text always matches what the user is speaking. Hinglish (romanized Hindi)
+    // maps to the Hindi UI; Marathi gets the Marathi UI.
     const detectedLang = detectLanguage(text);
-    if (detectedLang !== 'hinglish' && detectedLang !== 'mr' && detectedLang !== language && onAutoSwitchLanguage) {
-      onAutoSwitchLanguage(detectedLang);
+    const targetUi = uiLanguageFor(detectedLang);
+    if (targetUi !== language && onAutoSwitchLanguage) {
+      onAutoSwitchLanguage(targetUi);
       setLangSwitchBanner(
-        detectedLang === 'hi'
-          ? 'हिंदी भाषण पहचाना गया — हिंदी मोड में बदल रहे हैं'
-          : 'English speech detected — switching to English mode'
+        targetUi === 'mr'
+          ? 'मराठी भाषण ओळखले — मराठी मोडमध्ये बदलत आहोत'
+          : detectedLang === 'hinglish'
+            ? 'हिंग्लिश ओळखली — हिंदी मोडमध्ये बदलत आहोत'
+            : targetUi === 'hi'
+              ? 'हिंदी भाषण पहचाना गया — हिंदी मोड में बदल रहे हैं'
+              : 'English speech detected — switching to English mode'
       );
       window.setTimeout(() => setLangSwitchBanner(null), 3500);
     }
@@ -387,7 +401,7 @@ export function VoiceCaptureSheet({
       <div className="sheet-top">
         <button type="button" className="icon-text-btn" onClick={onCancel}>
           <ArrowLeft size={16} />
-          <span>{isHindi ? 'रद्द करें' : 'Cancel'}</span>
+          <span>{isMarathi ? 'रद्द करा' : isHindi ? 'रद्द करें' : 'Cancel'}</span>
         </button>
         <span className={`mic-state-pill ${micState}`}>
           {micState.replace('_', ' ')}

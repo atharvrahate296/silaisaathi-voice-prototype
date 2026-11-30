@@ -1,3 +1,5 @@
+import type { UiLanguage } from '../types/order';
+
 export type DetectedLanguage = 'hi' | 'en' | 'hinglish' | 'mr';
 
 const DEVANAGARI_CHAR = /[\u0900-\u097F]/;
@@ -113,4 +115,15 @@ export function detectLanguage(text: string): DetectedLanguage {
     else if (WEAK_MARKERS.has(word)) score += 1;
   }
   return score >= 2 ? 'hinglish' : 'en';
+}
+
+/**
+ * Maps a detected speech language to the UI language that should render the
+ * screen, so the text always follows what the user is actually speaking.
+ * Hinglish is romanized Hindi, so it maps to the Hindi UI.
+ */
+export function uiLanguageFor(detected: DetectedLanguage): UiLanguage {
+  if (detected === 'en') return 'en';
+  if (detected === 'mr') return 'mr';
+  return 'hi';
 }
