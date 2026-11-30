@@ -171,6 +171,28 @@ See [speech-to-text](https://console.groq.com/docs/speech-to-text) and
 4. Choose **Whisper** and your spoken language, record, then tap stop. The transcript
    is shown and the understood details populate the draft for review.
 
+### Run the built app anywhere (Docker)
+
+```bash
+docker compose up --build     # → http://localhost:3000
+```
+
+This is the same thing `npm run serve` does locally: build the SPA, then run
+`server/index.mjs`, which serves `dist/` **and** `/api/*` on a single port.
+`GROQ_API_KEY` is optional and is passed through from your shell/`.env` if present.
+
+### Troubleshooting hosted voice
+
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| "GROQ_API_KEY not set" banner | No key in the deployment | Copy `.env.example` → `.env`, set `GROQ_API_KEY`, restart |
+| "Voice API not reachable at /api" | Static host with no server (`vite preview`, GitHub Pages…) | Use `npm start` or `docker compose up --build` |
+| "Recording origin is not allowed" (403) | Proxy/TLS terminator rewrites the host | Set `APP_ORIGIN` to your exact public origin, or upgrade — the origin guard now also trusts `X-Forwarded-Proto` / `X-Forwarded-Host` |
+| "Groq usage limit reached" (429) | Free-tier rate limit | Wait a minute, or switch Recognition to Browser mode |
+| Empty transcript | Mic permission denied, or silence | Allow the microphone, speak for 2+ seconds, tap stop |
+
+### Deploy on Vercel
+
 ### Deploy on Vercel
 
 Import the repository with the **Vite** preset. The included `vercel.json` builds
