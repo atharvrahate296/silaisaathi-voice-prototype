@@ -115,3 +115,70 @@ Orders are automatically scoped by an anonymous `demo_session_id` so concurrent 
 
 * **Scoped NLU**: The parser is a deterministic rule-based prototype for the documented English, Hindi, and Hinglish tailoring examples—not general-purpose multilingual speech intelligence.
 * **Round 2 Scope Boundaries**: Live UPI payments, invoicing, fabric inventory, multi-user shop roles, and customer marketplaces are intentionally excluded.
+
+## Multilingual voice and order understanding
+
+The default voice mode uses **Groq-hosted Whisper Large v3** for speech recognition
+and the open-weight **GPT-OSS 120B** model on Groq for structured intent/field
+extraction. Neither uses the OpenAI API. No model is downloaded to the device.
+Groq has a free tier with usage limits; check your account's current limits.
+See [speech-to-text](https://console.groq.com/docs/speech-to-text) and
+[structured output](https://console.groq.com/docs/structured-outputs) documentation.
+
+### Run locally
+
+1. Create a [Groq API key](https://console.groq.com/keys).
+2. Copy `.env.example` to `.env` and set `GROQ_API_KEY`.
+3. Run `npm run dev`. The Vite dev server also serves the API routes; no second
+   server is needed. Restart it after changing `.env`.
+4. Choose **Whisper** and your spoken language, record, then tap stop. The transcript
+   is shown and the understood details populate the draft for review.
+
+### Deploy on Vercel
+
+Import the repository with the **Vite** preset. The included `vercel.json` builds
+with `npm run build`, serves `dist`, and runs `api/transcribe.js`,
+`api/understand.js`, and `api/speech-config.js` as server-side functions. Add
+`GROQ_API_KEY` in **Project Settings → Environment Variables** and redeploy.
+The optional model settings in `.env.example` can be set there too. Keep the key
+server-side; never prefix it with `VITE_`. No external backend or GPU host is needed.
+Use Node.js 22+ and HTTPS for microphone access. `npm run preview` previews the
+static build; use `npm run dev` or a Vercel deployment for the hosted API flow.
+
+### Language and intent support
+
+Hindi, Hinglish, Marathi, English (India), and automatic speech-language detection
+are available on capture and review. Hindi/Hinglish uses a Hindi decoding hint;
+Marathi uses `mr`; English uses `en`; Auto omits the hint. Mixed speech may produce
+native script or mixed script, so names and free-form descriptions retain their
+transcribed language. Interface labels remain English/Hindi independently.
+
+Understanding handles create/update orders, explicit save commands, and tomorrow's
+delivery queries. Extracted fields include customer name, phone, garment, free-form
+designs, measurements with units, delivery/fitting dates, total/advance amounts and
+status. It uses the current draft and requested field to interpret short slot
+answers. Hindi/Marathi number words and corrections are handled by the extraction
+model. The server validates allowed fields, real calendar dates and nonnegative
+payments. Relative dates use the current date in Asia/Kolkata. Uncertain dates,
+conflicting details and duplicate customer matches are surfaced for confirmation.
+Negated or uncertain save commands cannot trigger the model's voice-save action.
+
+Audio and the relevant order text/current draft are sent to Groq. They are not
+saved by this backend. The microphone requests noise suppression, echo cancellation
+and automatic gain control. Each recording is limited to two minutes and upload
+requests to 4 MB. Transcription and understanding have separate timeouts and errors.
+Review names, dates and payments before saving; live accuracy must be evaluated
+with representative recordings in each language.
+
+**Browser recognition** remains an explicit alternative. It uses the browser's own
+speech service and language coverage. Auto/Hinglish uses Hindi in this mode. Text
+input and demo chips also use hosted understanding when configured; on failure the
+app clearly reports that it used the limited deterministic parser. Hosted voice
+does not silently switch to browser speech when the key is missing.
+
+Per-instance request/concurrency guards are included, but do not form a distributed
+quota across serverless instances. Configure Vercel firewall/rate limits or your
+app authentication for broad public use. Provider free-tier limits also apply.
+
+Validation: `npm test`, `npm run build`. Hosted model tests mock provider responses;
+actual multilingual recognition and extraction require a configured Groq account.

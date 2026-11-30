@@ -1,4 +1,4 @@
-export type DetectedLanguage = 'hi' | 'en' | 'hinglish';
+export type DetectedLanguage = 'hi' | 'en' | 'hinglish' | 'mr';
 
 const DEVANAGARI_CHAR = /[\u0900-\u097F]/;
 const LATIN_CHAR = /[A-Za-z]/;
@@ -97,6 +97,7 @@ const WEAK_MARKERS = new Set([
  * language and to bias parsing decisions.
  */
 export function detectLanguage(text: string): DetectedLanguage {
+  if (/(पाहिजे|आगाऊ|एकूण|उद्या|साठी|करा|मंगळवार|गुरूवार|पर्यंत|रुपये)/u.test(text)) return 'mr';
   const devCount = (text.match(new RegExp(DEVANAGARI_CHAR.source, 'g')) ?? []).length;
   const latinCount = (text.match(new RegExp(LATIN_CHAR.source, 'g')) ?? []).length;
 

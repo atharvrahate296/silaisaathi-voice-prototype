@@ -811,3 +811,10 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+.voice-settings { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+.voice-settings label { flex: 1 1 145px; display: flex; flex-direction: column; gap: 5px; font-size: 0.8rem; font-weight: 600; }
+.voice-settings small { width: 100%; font-size: 0.76rem; color: var(--text-secondary); line-height: 1.5; }
+.mic-circle-btn:disabled { opacity: 0.6; cursor: wait; }
+.voice-status { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.5; }
+.review-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 14px; }

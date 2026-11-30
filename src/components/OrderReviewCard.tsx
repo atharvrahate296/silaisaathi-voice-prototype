@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Mic, MicOff } from 'lucide-react';
 import { DraftOrder, OrderStatus, UiLanguage } from '../types/order';
 import { computeBalance, parseReviewVoiceCommand } from '../utils/voiceParser';
+import { VoiceSettings, useVoiceSettings } from './VoiceSettings';
+import type { ListeningSession } from '../utils/speechService';
+import { understandOrder, toReviewCommand } from '../utils/orderUnderstanding';
 import { startListening } from '../utils/speechService';
 
 interface OrderReviewCardProps {
@@ -20,6 +23,12 @@ export function OrderReviewCard({
   onCancel,
 }: OrderReviewCardProps) {
   const isHindi = language === 'hi';
+  const voiceSettings = useVoiceSettings();
+  const [voiceStatus, setVoiceStatus] = useState('');
+  const understandingRef = useRef<AbortController | null>(null);
+  const understandingActiveRef = useRef(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const commandRef = useRef<(text: string) => void>(() => {});
   const [customerName, setCustomerName] = useState(draft.customerName);
   const [phone, setPhone] = useState(draft.phone ?? '');
   const [garmentType, setGarmentType] = useState(draft.garmentType);
@@ -37,11 +46,12 @@ export function OrderReviewCard({
   const [isListening, setIsListening] = useState(false);
   const [voiceCommandInput, setVoiceCommandInput] = useState('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
-  const stopListeningRef = useRef<(() => void) | null>(null);
+  const stopListeningRef = useRef<ListeningSession | null>(null);
 
   useEffect(() => {
     return () => {
-      if (stopListeningRef.current) stopListeningRef.current();
+      stopListeningRef.current?.cancel();
+      understandingRef.current?.abort();
     };
   }, []);
 
@@ -104,8 +114,24 @@ export function OrderReviewCard({
     onSave(buildFinalOrder());
   };
 
-  const handleReviewVoiceCommand = (transcript: string) => {
-    const cmd = parseReviewVoiceCommand(transcript);
+  const handleReviewVoiceCommand = async (transcript: string) => {
+    if (understandingActiveRef.current) return;
+    understandingActiveRef.current = true;
+    setIsProcessing(true);
+    const controller = new AbortController(); understandingRef.current = controller;
+    let cmd;
+    try {
+      const understood = await understandOrder(transcript, { mode: 'review', draft: buildFinalOrder(), signal: controller.signal });
+      if (controller.signal.aborted) return;
+      cmd = toReviewCommand(understood, transcript);
+      setVoiceStatus(`Understood: ${{ en: 'English', hi: 'हिंदी', hinglish: 'Hinglish', mr: 'मराठी' }[understood.language]}`);
+    } catch {
+      if (controller.signal.aborted) return;
+      cmd = parseReviewVoiceCommand(transcript);
+      // API failures must not convert an uncertain transcript into an automatic save.
+      if (cmd.action === 'confirm_save') cmd = { ...cmd, action: 'unknown' as const, summary: 'Please tap Confirm & Save Order.' };
+      setVoiceStatus('Hosted understanding unavailable. Used basic parsing; review all changes.');
+    } finally { understandingActiveRef.current = false; if (!controller.signal.aborted) setIsProcessing(false); }
     if (cmd.action === 'confirm_save') {
       setVoiceFeedback(isHindi ? 'ऑर्डर सेव किया जा रहा है...' : cmd.summary);
       onSave(buildFinalOrder());
@@ -114,6 +140,8 @@ export function OrderReviewCard({
 
     if (cmd.action === 'update_fields') {
       const u = cmd.updates;
+      if (u.phone !== undefined) setPhone(u.phone);
+      if (u.fittingDate !== undefined) setFittingDate(u.fittingDate);
       if (u.customerName !== undefined) setCustomerName(u.customerName);
       if (u.garmentType !== undefined) setGarmentType(u.garmentType);
       if (u.designNotes !== undefined) setDesignNotes(u.designNotes);
@@ -136,8 +164,12 @@ export function OrderReviewCard({
     setVoiceFeedback(cmd.summary);
   };
 
+  useEffect(() => { commandRef.current = handleReviewVoiceCommand; });
+
   const toggleReviewMic = () => {
+    if (isProcessing) return;
     if (isListening) {
+      setIsProcessing(true);
       if (stopListeningRef.current) stopListeningRef.current();
       setIsListening(false);
       return;
@@ -151,17 +183,21 @@ export function OrderReviewCard({
     );
 
     stopListeningRef.current = startListening({
-      lang: isHindi ? 'hi-IN' : 'en-IN',
+      lang: voiceSettings.voiceLanguage,
+      engine: voiceSettings.engine,
+      continuous: false,
+      onStatus: setVoiceStatus,
+      onProcessing: () => { setIsListening(false); setIsProcessing(true); setVoiceFeedback('Transcribing…'); },
       onInterim: (interim) => setVoiceFeedback(`“${interim}”`),
       onFinal: (finalText) => {
-        setIsListening(false);
-        handleReviewVoiceCommand(finalText);
+        commandRef.current(finalText);
       },
       onError: (reason) => {
         setIsListening(false);
+        setVoiceStatus('');
         setVoiceFeedback(reason);
       },
-      onEnd: () => setIsListening(false),
+      onEnd: () => { setIsListening(false); if (!understandingActiveRef.current) setIsProcessing(false); stopListeningRef.current = null; },
     });
   };
 
@@ -187,12 +223,15 @@ export function OrderReviewCard({
 
       {/* Hands-Free Voice Review & Edit Bar */}
       <section className="hero-card" style={{ padding: '14px', gap: '10px' }} aria-label="Voice review">
+        {voiceStatus && <div role="status" className="voice-status">{voiceStatus}</div>}
+        <VoiceSettings {...voiceSettings} disabled={isListening || isProcessing} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button
             type="button"
             className={`mic-circle-btn ${isListening ? 'active' : ''}`}
             style={{ width: '50px', height: '50px', flexShrink: 0 }}
             onClick={toggleReviewMic}
+            disabled={isProcessing}
             aria-label={isListening ? 'Stop voice review' : 'Speak change or confirm'}
           >
             {isListening ? <MicOff size={22} /> : <Mic size={22} />}
@@ -258,7 +297,7 @@ export function OrderReviewCard({
             }
             aria-label="Natural language review command"
           />
-          <button type="submit" className="send-btn" style={{ minHeight: '38px' }}>
+          <button type="submit" disabled={isProcessing} className="send-btn" style={{ minHeight: '38px' }}>
             {isHindi ? 'लागू करें' : 'Apply'}
           </button>
         </form>
@@ -299,6 +338,7 @@ export function OrderReviewCard({
       )}
 
       <form className="review-form" onSubmit={handleSubmit}>
+        <fieldset className="review-fields" disabled={isProcessing || isListening}>
         <div className="form-row-2">
           <div className="form-field">
             <label htmlFor="customerName">{isHindi ? 'ग्राहक *' : 'Customer *'}</label>
@@ -435,10 +475,11 @@ export function OrderReviewCard({
           </span>
         </div>
 
-        <button type="submit" className="primary-save-btn">
+        <button type="submit" disabled={isProcessing || isListening} className="primary-save-btn">
           <CheckCircle2 size={20} />
           <span>{isHindi ? 'ऑर्डर सेव करें' : 'Confirm & Save Order'}</span>
         </button>
+        </fieldset>
       </form>
     </div>
   );

@@ -16,6 +16,9 @@ import {
   VoiceParseResult,
 } from '../types/order';
 import { computeBalance, parseVoiceUtterance } from '../utils/voiceParser';
+import { VoiceSettings, useVoiceSettings } from './VoiceSettings';
+import type { ListeningSession } from '../utils/speechService';
+import { understandOrder, toCaptureResult } from '../utils/orderUnderstanding';
 import { detectLanguage } from '../utils/languageDetect';
 import { isSpeechRecognitionSupported, startListening } from '../utils/speechService';
 
@@ -41,6 +44,10 @@ const DEMO_CHIPS: Array<{ label: string; text: string }> = [
   {
     label: 'Meena order (हिंदी)',
     text: 'मीना का ब्लाउज शुक्रवार तक चाहिए, 500 एडवांस',
+  },
+  {
+    label: 'Meena order (मराठी)',
+    text: 'मीनाचा ब्लाउज शुक्रवारपर्यंत पाहिजे, एकूण 1500, आगाऊ 500',
   },
   {
     label: 'Design + ₹1,500',
@@ -86,6 +93,11 @@ export function VoiceCaptureSheet({
   onAutoSwitchLanguage,
 }: VoiceCaptureSheetProps) {
   const isHindi = language === 'hi';
+  const voiceSettings = useVoiceSettings();
+  const [voiceStatus, setVoiceStatus] = useState('');
+  const understandingRef = useRef<AbortController | null>(null);
+  const understandingActiveRef = useRef(false);
+  const mountedRef = useRef(true);
   const [micState, setMicState] = useState<MicState>('idle');
   const [transcript, setTranscript] = useState('');
   const [typedInput, setTypedInput] = useState('');
@@ -96,7 +108,7 @@ export function VoiceCaptureSheet({
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [langSwitchBanner, setLangSwitchBanner] = useState<string | null>(null);
 
-  const stopListeningRef = useRef<(() => void) | null>(null);
+  const stopListeningRef = useRef<ListeningSession | null>(null);
   /** True while the microphone session is running (may outlive `micState`). */
   const sessionActiveRef = useRef(false);
   /** Always points at the latest utterance handler so long sessions never parse with a stale draft. */
@@ -104,8 +116,11 @@ export function VoiceCaptureSheet({
   const speechSupported = isSpeechRecognitionSupported();
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (stopListeningRef.current) stopListeningRef.current();
+      mountedRef.current = false;
+      stopListeningRef.current?.cancel();
+      understandingRef.current?.abort();
     };
   }, []);
 
@@ -165,6 +180,9 @@ export function VoiceCaptureSheet({
       ...baseDraft,
       customerName: parsed.extracted.customerName ?? baseDraft.customerName,
       garmentType: parsed.extracted.garmentType ?? baseDraft.garmentType,
+      phone: parsed.extracted.phone ?? baseDraft.phone,
+      fittingDate: parsed.extracted.fittingDate ?? baseDraft.fittingDate,
+      status: parsed.extracted.status ?? baseDraft.status,
       designNotes: parsed.extracted.designNotes ?? baseDraft.designNotes,
       measurements: parsed.extracted.measurements ?? baseDraft.measurements,
       deliveryDate: parsed.extracted.deliveryDate ?? baseDraft.deliveryDate,
@@ -199,8 +217,13 @@ export function VoiceCaptureSheet({
     }
   };
 
-  const handleUtterance = (text: string, fromVoice = false) => {
+  const handleUtterance = async (text: string, fromVoice = false) => {
+    if (understandingActiveRef.current) return;
+    understandingActiveRef.current = true;
+    const controller = new AbortController();
+    understandingRef.current = controller;
     setSpeechError(null);
+    setVoiceStatus('Understanding the order…');
     setMicState('processing');
     // Voice sessions stream the full heard text into the transcript box already;
     // typed input and demo chips show exactly what was submitted.
@@ -210,7 +233,7 @@ export function VoiceCaptureSheet({
     // Hinglish (romanized Hindi) never triggers a switch — it parses cleanly
     // in either UI mode, so flipping modes mid-conversation would be noisy.
     const detectedLang = detectLanguage(text);
-    if (detectedLang !== 'hinglish' && detectedLang !== language && onAutoSwitchLanguage) {
+    if (detectedLang !== 'hinglish' && detectedLang !== 'mr' && detectedLang !== language && onAutoSwitchLanguage) {
       onAutoSwitchLanguage(detectedLang);
       setLangSwitchBanner(
         detectedLang === 'hi'
@@ -221,12 +244,19 @@ export function VoiceCaptureSheet({
     }
 
     const isSlotFill = Boolean(draft.customerName || draft.garmentType);
-    const parsed = parseVoiceUtterance(text, {
-      existingOrders,
-      isSlotFill,
-    });
-
+    let parsed: VoiceParseResult;
+    try {
+      const understood = await understandOrder(text, { mode: 'capture', draft, requestedSlot: getNextMissingPrompt(draft, skippedFields)?.field, signal: controller.signal });
+      if (controller.signal.aborted || !mountedRef.current) return;
+      parsed = toCaptureResult(understood, text, existingOrders, isSlotFill);
+      setVoiceStatus(`Understood: ${ { en: 'English', hi: 'हिंदी', hinglish: 'Hinglish', mr: 'मराठी' }[understood.language] }`);
+    } catch {
+      if (controller.signal.aborted || !mountedRef.current) return;
+      parsed = parseVoiceUtterance(text, { existingOrders, isSlotFill });
+      setSpeechError('Hosted understanding unavailable. Used basic parsing; check all details or retry.');
+    } finally { understandingActiveRef.current = false; }
     mergeAndAdvance(parsed, draft, skippedFields);
+
   };
 
   // Keep the utterance handler fresh so a running mic session never parses
@@ -238,29 +268,34 @@ export function VoiceCaptureSheet({
   const toggleMic = () => {
     if (sessionActiveRef.current) {
       sessionActiveRef.current = false;
+      setMicState('processing');
       if (stopListeningRef.current) stopListeningRef.current();
-      stopListeningRef.current = null;
-      setMicState('idle');
       return;
     }
+    if (micState === 'processing') return;
 
     setSpeechError(null);
     sessionActiveRef.current = true;
     setMicState('listening');
     stopListeningRef.current = startListening({
-      lang: isHindi ? 'hi-IN' : 'en-IN',
+      lang: voiceSettings.voiceLanguage,
+      engine: voiceSettings.engine,
+      continuous: false,
+      onStatus: setVoiceStatus,
+      onProcessing: () => { sessionActiveRef.current = false; setVoiceStatus('Transcribing your recording…'); setMicState('processing'); },
       onInterim: (_latestChunk, fullSoFar) => setTranscript(fullSoFar),
-      onFinal: (finalText) => utteranceRef.current(finalText, true),
+      onFinal: (finalText) => { if (mountedRef.current) utteranceRef.current(finalText, true); },
       onError: (reason) => {
         sessionActiveRef.current = false;
         stopListeningRef.current = null;
+        setVoiceStatus('');
         setSpeechError(reason);
         setMicState('idle');
       },
       onEnd: () => {
         sessionActiveRef.current = false;
         stopListeningRef.current = null;
-        setMicState((prev) => (prev === 'listening' ? 'idle' : prev));
+        setMicState((prev) => (!understandingActiveRef.current && (prev === 'listening' || prev === 'processing') ? 'idle' : prev));
       },
     });
   };
@@ -318,6 +353,7 @@ export function VoiceCaptureSheet({
     }
   };
 
+  const isRecording = sessionActiveRef.current;
   const nextPrompt = !recovery ? getNextMissingPrompt(draft, skippedFields) : null;
 
   return (
@@ -351,26 +387,28 @@ export function VoiceCaptureSheet({
         </div>
       )}
 
+      <VoiceSettings {...voiceSettings} disabled={isRecording || micState === 'processing'} />
       {/* Listening Box */}
       <div className="listening-box">
         <button
           type="button"
-          className={`mic-circle-btn ${micState === 'listening' ? 'active' : ''}`}
+          className={`mic-circle-btn ${isRecording ? 'active' : ''}`}
           onClick={toggleMic}
-          aria-label={micState === 'listening' ? 'Stop listening' : 'Start listening'}
+          disabled={micState === 'processing'}
+          aria-label={isRecording ? 'Stop listening' : 'Start listening'}
         >
-          {micState === 'listening' ? <MicOff size={28} /> : <Mic size={28} />}
+          {isRecording ? <MicOff size={28} /> : <Mic size={28} />}
         </button>
 
         <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>
-          {micState === 'listening'
+          {micState === 'processing' ? 'Finishing speech recognition…' : isRecording
             ? 'Listening... speak naturally'
             : nextPrompt
               ? nextPrompt.question
               : 'Tap microphone or use a demo phrase below'}
         </div>
 
-        {micState === 'listening' && (
+        {isRecording && (
           <div className="voice-wave" aria-hidden="true">
             <span />
             <span />
@@ -390,6 +428,7 @@ export function VoiceCaptureSheet({
           )}
         </div>
 
+        {voiceStatus && <div role="status" className="voice-status">{voiceStatus}</div>}
         {!speechSupported && (
           <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
             Browser speech recognition unavailable here — type below or tap a Demo Chip.
@@ -535,6 +574,7 @@ export function VoiceCaptureSheet({
               <button
                 type="button"
                 className="icon-text-btn"
+                disabled={micState === 'processing'}
                 onClick={() => handleSkipPrompt(nextPrompt.field)}
               >
                 <SkipForward size={14} />
@@ -544,6 +584,7 @@ export function VoiceCaptureSheet({
             <button
               type="button"
               className="icon-text-btn"
+              disabled={micState === 'processing'}
               onClick={() => onDraftReady(draft)}
             >
               <span>Review & Edit Now</span>
@@ -562,7 +603,7 @@ export function VoiceCaptureSheet({
           placeholder="Type fallback (e.g. boat neck, total 1500)"
           aria-label="Type order details"
         />
-        <button type="submit" className="send-btn">
+        <button type="submit" className="send-btn" disabled={micState === 'processing'}>
           Send
         </button>
       </form>
@@ -586,6 +627,7 @@ export function VoiceCaptureSheet({
                 key={chip.label}
                 type="button"
                 className="sim-chip"
+                disabled={micState === 'processing'}
                 onClick={() => handleUtterance(chip.text)}
               >
                 {chip.label}

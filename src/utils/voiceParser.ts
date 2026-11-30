@@ -7,13 +7,19 @@ const DEVANAGARI_DIGITS: Record<string, string> = {
   '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
 };
 export function normalizeDevanagariDigits(text: string): string {
-  return text.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] ?? d);
+  return text.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] ?? d)
+    .replace(/(?:^|(?<=[\s,]))(दीड हजार|अडीच हजार|दोन हजार|तीन हजार|पाचशे|पाचशे रुपये|एक हजार|पंधराशे|दोनशे|तीनशे|चारशे|सहाशे|सातशे|आठशे|नऊशे)(?=[\s,।.]|$)/gu,
+      value => {
+        const prefix = value.match(/^\s*/)?.[0] ?? '';
+        const numbers: Record<string, number> = { 'दीड हजार': 1500, 'अडीच हजार': 2500, 'दोन हजार': 2000, 'तीन हजार': 3000, 'पाचशे': 500, 'पाचशे रुपये': 500, 'एक हजार': 1000, 'पंधराशे': 1500, 'दोनशे': 200, 'तीनशे': 300, 'चारशे': 400, 'सहाशे': 600, 'सातशे': 700, 'आठशे': 800, 'नऊशे': 900 };
+        return prefix + (numbers[value.trim()] ?? value.trim());
+      });
 }
 
 // ─── Garments (Hindi Devanagari + Hinglish + English) ────────────────────────
 const GARMENT_KEYWORDS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /lehenga[\s-]+blouse|लहंगा[\s-]+ब्लाउज/i,          label: 'Lehenga Blouse' },
-  { pattern: /blouse|ब्लाउज/i,                                   label: 'Blouse' },
+  { pattern: /lehenga[\s-]+blouse|लहंगा[\s-]+(?:ब्लाउज|ब्लाऊज)/i,          label: 'Lehenga Blouse' },
+  { pattern: /blouse|ब्लाउज|ब्लाऊज/i,                                   label: 'Blouse' },
   { pattern: /salwar[\s-]+suit|सलवार[\s-]?सूट/i,                 label: 'Salwar Suit' },
   { pattern: /anarkali|अनारकली/i,                                 label: 'Anarkali' },
   { pattern: /sharara|शरारा/i,                                    label: 'Sharara' },
@@ -28,10 +34,10 @@ const GARMENT_KEYWORDS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /kurta|कुर्ता/i,                                    label: 'Kurta' },
   { pattern: /kurti|कुर्ती/i,                                    label: 'Kurti' },
   { pattern: /lehenga|लहंगा/i,                                   label: 'Lehenga' },
-  { pattern: /saree|sari|साड़ी/i,                                 label: 'Saree' },
+  { pattern: /saree|sari|साड़ी|साडी/i,                                 label: 'Saree' },
   { pattern: /suit|सूट/i,                                        label: 'Suit' },
-  { pattern: /trouser|pant|पैंट|पतलून/i,                         label: 'Pant' },
-  { pattern: /shirt|कमीज़|कमीज/i,                                 label: 'Shirt' },
+  { pattern: /trouser|pant|पैंट|पँट|पतलून/i,                         label: 'Pant' },
+  { pattern: /shirt|कमीज़|कमीज|शर्ट/i,                                 label: 'Shirt' },
   { pattern: /choli|चोली/i,                                      label: 'Choli' },
 ];
 
@@ -87,13 +93,13 @@ const DESIGN_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
 
 // ─── Measurement terms ─────────────────────────────────────────────────────────
 const MEAS_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /(?:sleeve|sleeves?|baah|baahu|aasteen|आस्तीन|बाँह|बाहु)\s*(?:length)?\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i, label: 'Sleeve' },
-  { pattern: /(?:length|lambai|lamba|लंबाई|लम्बाई)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,             label: 'Length' },
+  { pattern: /(?:sleeve|sleeves?|baah|baahu|aasteen|आस्तीन|बाँह|बाहु|बाही)\s*(?:length)?\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i, label: 'Sleeve' },
+  { pattern: /(?:length|lambai|lamba|लंबाई|लम्बाई|लांबी)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,             label: 'Length' },
   { pattern: /(?:bust|chest|seena|सीना|चेस्ट|छाती)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,            label: 'Bust' },
-  { pattern: /(?:waist|kamar|कमर)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                             label: 'Waist' },
+  { pattern: /(?:waist|kamar|कमर|कंबर)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                             label: 'Waist' },
   { pattern: /(?:hip|hips?|jangh|जाँघ|हिप)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                   label: 'Hip' },
-  { pattern: /(?:shoulder|kandha|कंधा)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                        label: 'Shoulder' },
-  { pattern: /(?:neck|gala|gardan|गला|गर्दन)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                 label: 'Neck' },
+  { pattern: /(?:shoulder|kandha|कंधा|खांदा)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                        label: 'Shoulder' },
+  { pattern: /(?:neck|gala|gardan|गला|गर्दन|गळा)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,                 label: 'Neck' },
   { pattern: /(?:back[\s-]+length|peeth[\s-]+lambai|पीठ[\s-]+लंबाई)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i, label: 'Back length' },
   { pattern: /(?:front[\s-]+length|aage[\s-]+lambai|आगे[\s-]+लंबाई)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i, label: 'Front length' },
   { pattern: /(?:armhole|armscye|बाँह[\s-]+छेद|आर्महोल)\s*(\d+(?:\.\d+)?)\s*(?:in(?:ch(?:es)?)?|cm)?/i,      label: 'Armhole' },
@@ -137,8 +143,8 @@ const HINDI_NAME_MAP: Record<string, string> = {
 };
 
 // ─── Advance / payment keywords ───────────────────────────────────────────────
-const ADVANCE_KW = /advance|एडवांस|जमा|bayana|बयाना|peshgi|पेशगी|deposit|token/i;
-const TOTAL_KW   = /total|कुल|bill|बिल|poora[\s-]*paisa|पूरा[\s-]*पैसा|charge|दाम|rate/i;
+const ADVANCE_KW = /advance|एडवांस|अॅडव्हान्स|आगाऊ|जमा|bayana|बयाना|peshgi|पेशगी|deposit|token/i;
+const TOTAL_KW   = /total|कुल|एकूण|bill|बिल|poora[\s-]*paisa|पूरा[\s-]*पैसा|charge|दाम|rate/i;
 const BALANCE_KW = /balance|बकाया|baaki|बाकी|remaining/i;
 
 // ─── Public utilities ──────────────────────────────────────────────────────────
@@ -177,8 +183,8 @@ function extractMoney(rawText: string): { totalAmount?: number; advancePaid?: nu
   // 2. Advance patterns with digits: "500 advance", "advance 500", "₹500 bayana", "500 jama"
   if (result.advancePaid === undefined) {
     const advMatch =
-      text.match(/(?:₹|rs\.?\s*)?(\d[\d,]{1,6})\s*(?:advance|एडवांस|जमा|bayana|बयाना|peshgi|पेशगी|deposit|token)/i) ??
-      text.match(/(?:advance|एडवांस|जमा|bayana|बयाना|peshgi|पेशगी|deposit|token)\s*(?:to\s*)?(?:is\s*)?(?:₹|rs\.?\s*)?(\d[\d,]{1,6})/i);
+      text.match(/(?:₹|rs\.?\s*)?(\d(?:[\d,]{0,5}\d)?)\s*(?:advance|एडवांस|अॅडव्हान्स|आगाऊ|जमा|bayana|बयाना|peshgi|पेशगी|deposit|token)/i) ??
+      text.match(/(?:advance|एडवांस|अॅडव्हान्स|आगाऊ|जमा|bayana|बयाना|peshgi|पेशगी|deposit|token)\s*(?:to\s*)?(?:is\s*)?(?:₹|rs\.?\s*)?(\d(?:[\d,]{0,5}\d)?)/i);
     if (advMatch) {
       const val = normalizeAmount(advMatch[1]);
       if (val !== null) result.advancePaid = val;
@@ -188,8 +194,8 @@ function extractMoney(rawText: string): { totalAmount?: number; advancePaid?: nu
   // 3. Total patterns with digits: "total 1500", "कुल 1500", "bill 1500", "1500 total"
   if (result.totalAmount === undefined) {
     const totalMatch =
-      text.match(/(?:total|कुल|bill|बिल|charge|दाम|rate)\s*(?:is\s*|to\s*|karo\s*)?(?:₹|rs\.?\s*)?(\d[\d,]{1,6})/i) ??
-      text.match(/(?:₹|rs\.?\s*)?(\d[\d,]{1,6})\s*(?:total|कुल|ka[\s-]+bill)/i);
+      text.match(/(?:total|कुल|एकूण|bill|बिल|charge|दाम|rate)\s*(?:is\s*|to\s*|karo\s*)?(?:₹|rs\.?\s*)?(\d(?:[\d,]{0,5}\d)?)/i) ??
+      text.match(/(?:₹|rs\.?\s*)?(\d(?:[\d,]{0,5}\d)?)\s*(?:total|कुल|एकूण|ka[\s-]+bill)/i);
     if (totalMatch) {
       const val = normalizeAmount(totalMatch[1]);
       if (val !== null) result.totalAmount = val;
@@ -198,7 +204,7 @@ function extractMoney(rawText: string): { totalAmount?: number; advancePaid?: nu
 
   // 4. Fallback: lone digit, treat as advance only if no advance found yet
   if (result.totalAmount === undefined && result.advancePaid === undefined) {
-    const standalone = text.match(/^(?:₹|rs\.?\s*)?(\d[\d,]{1,6})$/i);
+    const standalone = text.match(/^(?:₹|rs\.?\s*)?(\d(?:[\d,]{0,5}\d)?)$/i);
     if (standalone) {
       const val = normalizeAmount(standalone[1]);
       if (val !== null) result.advancePaid = val;
@@ -224,6 +230,10 @@ function extractCustomerName(text: string): {
   for (const hiName of sortedHindiNames) {
     if (text.includes(hiName)) return { name: HINDI_NAME_MAP[hiName] };
   }
+
+  // Marathi attached possessive: "सविताचा ब्लाउज", "सवितासाठी ...".
+  const mrName = text.match(/([\u0900-\u097F]+?)(?:च्या|चा|ची|चे|साठी)\s+(?:ब्लाउज|ब्लाऊज|कुर्ता|कुर्ती|साडी|शर्ट|पँट|ऑर्डर)/u);
+  if (mrName) return { name: HINDI_NAME_MAP[mrName[1]] ?? mrName[1] };
 
   // Devanagari possessive: "[Name] का/की/के"
   const hiKaMatch = text.match(/([^\s,।]+)\s+(?:का|की|के)\s+/u);
@@ -288,7 +298,10 @@ function capitalize(word: string): string {
 
 // ─── Confirm-save command detection ───────────────────────────────────────────
 export function isConfirmSaveCommand(transcript: string): boolean {
-  const t = transcript.trim();
+  const t = transcript.trim().replace(/[.!?।]+$/u, '').trim();
+  if (/(?:\b(?:don't|do not|never|nahi|mat|nako)\b|मत|नहीं|नको|नका)/iu.test(t)) return false;
+  if (/^(?:save|ऑर्डर)?\s*(?:save kara|save kar do|सेव्ह कर|जतन कर)$/iu.test(t)) return true;
+  if (/^(?:ऑर्डर\s*)?(?:सेव्ह|सेव|जतन)\s*करा$/u.test(t)) return true;
   return (
     /^(save|save[\s-]+order|confirm|confirm[\s-]+order|yes[\s-]+save|ok[\s-]+save|haan[\s-]+save[\s-]+karo|theek[\s-]+hai[\s-]+save[\s-]+karo|save[\s-]+karo|haan[\s-]+theek[\s-]+hai|bilkul[\s-]+sahi)$/i.test(t) ||
     /(सेव\s*करो|ऑर्डर\s*सेव|हाँ\s*ठीक\s*है|ठीक\s*है\s*सेव|बिल्कुल\s*सही|हाँ\s*सेव)/i.test(t)
@@ -331,7 +344,7 @@ export function parseVoiceUtterance(
   // Due-tomorrow query (English + Hindi)
   if (
     /\b(what[\s-]+is[\s-]+due[\s-]+tomorrow|due[\s-]+tomorrow|tomorrow['']?s[\s-]+orders?|kal[\s-]+kya[\s-]+dena|kal[\s-]+ki[\s-]+delivery)\b/i.test(transcript) ||
-    /(कल\s*क्या\s*देना|कल\s*की\s*डिलीवरी|कल\s*तक\s*क्या)/i.test(transcript)
+    /(कल\s*क्या\s*देना|कल\s*की\s*डिलीवरी|कल\s*तक\s*क्या|उद्या\s*(?:काय|कोणते|कोणती)|उद्याची\s*(?:डिलिव्हरी|ऑर्डर))/i.test(transcript)
   ) {
     return { intent: 'query_due_tomorrow', transcript, extracted: {}, recoveryType: 'none' };
   }

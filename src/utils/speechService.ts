@@ -1,3 +1,6 @@
+import { startAudioRecording } from './audioTranscription';
+export type ListeningSession = (() => void) & { cancel: () => void };
+
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
   confidence: number;
@@ -38,11 +41,15 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 }
 
 export function isSpeechRecognitionSupported(): boolean {
-  return typeof window !== 'undefined' && getSpeechRecognitionCtor() !== null;
+  return typeof window !== 'undefined' && (getSpeechRecognitionCtor() !== null || (typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)));
 }
 
 export interface ListenOptions {
   lang?: string;
+  engine?: 'api' | 'browser';
+  onStatus?: (message: string) => void;
+  onListening?: () => void;
+  onProcessing?: () => void;
   /**
    * Keep the microphone alive across browser silence timeouts by auto-restarting
    * the recognition session, so a long or slow utterance is never cut off.
@@ -71,11 +78,23 @@ const FATAL_ERRORS = new Set([
   'language-not-supported',
 ]);
 
-export function startListening(options: ListenOptions): () => void {
+
+export function startListening(options: ListenOptions): ListeningSession {
+  if (options.engine === 'browser') return startBrowserListening(options);
+  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    options.onError('Audio recording is unavailable. Use HTTPS or localhost, or select Browser mode.');
+    options.onEnd?.();
+    return Object.assign(() => {}, { cancel: () => {} });
+  }
+  return startAudioRecording(options);
+}
+
+function startBrowserListening(options: ListenOptions): ListeningSession {
   const Ctor = getSpeechRecognitionCtor();
   if (!Ctor) {
     options.onError('Browser speech recognition is unavailable. Use text or demo chips below.');
-    return () => {};
+    options.onEnd?.();
+    return Object.assign(() => {}, { cancel: () => {} });
   }
 
   const maxSessionMs = options.maxSessionMs ?? DEFAULT_MAX_SESSION_MS;
@@ -90,22 +109,27 @@ export function startListening(options: ListenOptions): () => void {
   let pendingText = '';
   /** Index of the last final result already folded into pendingText. */
   let deliveredIndex = 0;
+  let sessionTimer: ReturnType<typeof setTimeout>;
+  let stopTimer: ReturnType<typeof setTimeout>;
+  let interimPending = '';
 
   const finish = (errorWhenEmpty?: string) => {
     if (ended) return;
     ended = true;
-    const pending = pendingText.trim();
+    clearTimeout(sessionTimer);
+    clearTimeout(stopTimer);
+    const pending = [pendingText, interimPending].filter(Boolean).join(' ').trim();
     pendingText = '';
     if (pending) {
       options.onFinal(pending);
-    } else if (errorWhenEmpty) {
+    } else if (errorWhenEmpty && !sessionText) {
       options.onError(errorWhenEmpty);
     }
     if (options.onEnd) options.onEnd();
   };
 
   const recognition = new Ctor();
-  recognition.lang = options.lang ?? 'en-IN';
+  recognition.lang = options.lang === 'hinglish' || options.lang === 'auto' ? 'hi-IN' : options.lang ?? 'hi-IN';
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
   recognition.continuous = options.continuous !== false;
@@ -125,10 +149,11 @@ export function startListening(options: ListenOptions): () => void {
           deliveredIndex = i + 1;
         }
       } else if (i >= deliveredIndex) {
-        interimText += chunk;
+        interimText += (interimText ? ' ' : '') + chunk;
       }
     }
 
+    interimPending = interimText.trim();
     if (appended) {
       pendingText = pendingText ? `${pendingText} ${appended}` : appended;
       sessionText = sessionText ? `${sessionText} ${appended}` : appended;
@@ -144,19 +169,20 @@ export function startListening(options: ListenOptions): () => void {
     if (stopped || ended) return;
     // Silence and user aborts are normal in continuous mode — onend restarts us.
     if (error === 'no-speech' || error === 'aborted') return;
-    if (FATAL_ERRORS.has(error)) {
+    if (FATAL_ERRORS.has(error) || error === 'network') {
+      finish();
       try {
-        recognition.stop();
+        recognition.abort();
       } catch {
         // Already stopped
       }
-      finish(
-        error === 'not-allowed'
+      options.onError(
+        error === 'network' ? 'Speech recognition could not connect. Check your connection and try again, or type your order.' : error === 'not-allowed'
           ? 'Microphone permission denied. Allow the mic and try again.'
           : `Speech recognition error: ${error}`
       );
     }
-    // Anything else (e.g. network) is treated as transient: onend will retry.
+    // Other transient errors can retry when the browser ends the session.
   };
 
   recognition.onend = () => {
@@ -169,12 +195,15 @@ export function startListening(options: ListenOptions): () => void {
 
     // The browser ended the session (usually after a silence gap): hand what we
     // already captured to the app so parsing happens hands-free, then resume.
-    const pending = pendingText.trim();
+    const pending = [pendingText, interimPending].filter(Boolean).join(' ').trim();
+    if (interimPending) sessionText = [sessionText, interimPending].filter(Boolean).join(' ');
     pendingText = '';
+    interimPending = '';
     deliveredIndex = 0;
     if (pending) options.onFinal(pending);
+    if (ended) return;
 
-    if (Date.now() - startedAt >= maxSessionMs || restarts >= MAX_RESTARTS) {
+    if (options.continuous === false || Date.now() - startedAt >= maxSessionMs || restarts >= MAX_RESTARTS) {
       finish();
       return;
     }
@@ -195,7 +224,7 @@ export function startListening(options: ListenOptions): () => void {
     if (options.onEnd) options.onEnd();
   }
 
-  return () => {
+  const stop = (() => {
     if (ended) return;
     stopped = true;
     try {
@@ -204,10 +233,21 @@ export function startListening(options: ListenOptions): () => void {
       finish('No speech detected. Please try again or use text fallback.');
     }
     // Safety net in case the browser never fires onend after stop().
-    window.setTimeout(() => {
+    stopTimer = setTimeout(() => {
       if (!ended) finish('No speech detected. Please try again or use text fallback.');
     }, 2000);
+  }) as ListeningSession;
+  stop.cancel = () => {
+    ended = true;
+    clearTimeout(sessionTimer);
+    clearTimeout(stopTimer);
+    recognition.onresult = null;
+    recognition.onerror = null;
+    recognition.onend = null;
+    try { recognition.abort(); } catch { /* Already stopped. */ }
   };
+  if (!ended) sessionTimer = setTimeout(stop, maxSessionMs);
+  return stop;
 }
 
 export function speakConfirmation(text: string, enabled: boolean, lang: string = 'en-IN'): void {

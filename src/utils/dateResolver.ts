@@ -3,8 +3,10 @@ const DEVANAGARI_WEEKDAYS: Array<[string, number]> = [
   ['इतवार', 0],
   ['सोमवार', 1],
   ['मंगलवार', 2],
+  ['मंगळवार', 2],
   ['बुधवार', 3],
   ['गुरुवार', 4],
+  ['गुरूवार', 4],
   ['वीरवार', 4],
   ['शुक्रवार', 5],
   ['शनिवार', 6],
@@ -156,7 +158,7 @@ export function resolveDateFromText(
   }
 
   // "tomorrow" / "kal"
-  if (/\b(tomorrow|kal)\b/.test(lower) || text.includes('कल')) {
+  if (/\b(tomorrow|kal)\b/.test(lower) || text.includes('कल') || text.includes('उद्या') || /\budya\b/.test(lower)) {
     const iso = getTomorrowISO(now);
     return {
       isoDate: iso,
