@@ -81,3 +81,15 @@ export function createSeedOrders(now: Date = new Date()): TailoringOrder[] {
     },
   ];
 }
+
+/**
+ * Seed ids are static so localStorage stays stable across reloads, but Supabase
+ * scopes rows per demo session with `id` as the primary key. Scoping the ids
+ * per session keeps a second browser/session from colliding with the first
+ * session's seed rows — that unique violation (409/23505) used to be swallowed
+ * by the repository's catch block and silently drop the app into local mode.
+ */
+export function scopeSeedOrders(seeds: TailoringOrder[], sessionId: string): TailoringOrder[] {
+  const suffix = sessionId.replace(/[^A-Za-z0-9_-]/g, '');
+  return seeds.map((seed) => ({ ...seed, id: `${seed.id}-${suffix}` }));
+}

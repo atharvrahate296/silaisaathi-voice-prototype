@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { createSeedOrders } from '../data/seedOrders';
+import { createSeedOrders, scopeSeedOrders } from '../data/seedOrders';
 import { StorageMode, TailoringOrder } from '../types/order';
 
 const ORDERS_STORAGE_KEY = 'silaisaathi_orders_v1';
@@ -120,7 +120,9 @@ export async function loadOrders(): Promise<{ orders: TailoringOrder[]; mode: St
       if (error) throw error;
 
       if (!data || data.length === 0) {
-        const seeds = createSeedOrders();
+        // Session-scoped ids: static seed ids would collide with the first
+        // session's rows (409/23505) and silently drop into local mode.
+        const seeds = scopeSeedOrders(createSeedOrders(), sessionId);
         const rows = seeds.map((o) => toRow(o, sessionId));
         const { error: seedError } = await supabaseClient.from('orders').insert(rows);
         if (seedError) throw seedError;
@@ -131,8 +133,9 @@ export async function loadOrders(): Promise<{ orders: TailoringOrder[]; mode: St
       const mapped = (data as SupabaseOrderRow[]).map(fromRow);
       writeLocalOrders(mapped);
       return { orders: mapped, mode: 'supabase' };
-    } catch {
+    } catch (error) {
       // Automatic fallback to localStorage if Supabase is unreachable
+      console.warn('[storage] Supabase load failed — falling back to localStorage:', error);
       return { orders: readLocalOrders(), mode: 'local' };
     }
   }
@@ -159,7 +162,8 @@ export async function saveOrder(
         .upsert(toRow(order, sessionId), { onConflict: 'id' });
       if (error) throw error;
       return { orders: updatedLocal, mode: 'supabase' };
-    } catch {
+    } catch (error) {
+      console.warn('[storage] Supabase save failed — falling back to localStorage:', error);
       return { orders: updatedLocal, mode: 'local' };
     }
   }
@@ -169,21 +173,25 @@ export async function saveOrder(
 
 export async function resetDemoOrders(): Promise<{ orders: TailoringOrder[]; mode: StorageMode }> {
   const seeds = createSeedOrders();
-  writeLocalOrders(seeds);
 
   if (supabaseClient) {
     try {
       const sessionId = getDemoSessionId();
       await supabaseClient.from('orders').delete().eq('demo_session_id', sessionId);
+      const scoped = scopeSeedOrders(seeds, sessionId);
       const { error } = await supabaseClient
         .from('orders')
-        .insert(seeds.map((o) => toRow(o, sessionId)));
+        .insert(scoped.map((o) => toRow(o, sessionId)));
       if (error) throw error;
-      return { orders: seeds, mode: 'supabase' };
-    } catch {
+      writeLocalOrders(scoped);
+      return { orders: scoped, mode: 'supabase' };
+    } catch (error) {
+      console.warn('[storage] Supabase reset failed — falling back to localStorage:', error);
+      writeLocalOrders(seeds);
       return { orders: seeds, mode: 'local' };
     }
   }
 
+  writeLocalOrders(seeds);
   return { orders: seeds, mode: 'local' };
 }

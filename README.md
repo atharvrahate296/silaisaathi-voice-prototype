@@ -120,7 +120,7 @@ To enable cloud persistence on a live deployment (Vercel / Netlify):
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
 
-Orders are automatically scoped by an anonymous `demo_session_id` so concurrent visitors never collide. If env vars are omitted or unreachable, the app falls back to browser `localStorage` automatically.
+Orders are automatically scoped by an anonymous `demo_session_id` so concurrent visitors never collide — including the demo seed rows, whose ids are derived per session (a shared static id would violate the primary key on a second browser and silently drop it back to local mode). If env vars are omitted or unreachable, the app falls back to browser `localStorage` automatically and logs the reason to the console.
 
 ---
 
